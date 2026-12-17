@@ -1,0 +1,670 @@
+#!/usr/bin/env python3
+"""Pulse collector: reads scheduler runs and project files on this Mac,
+builds data.json, encrypts it to data.enc.json, and (with --push) pushes it
+to GitHub so the phone app can show it.
+
+Add a project tab: write a function that returns a tab dict and add it to TABS.
+"""
+import base64, datetime as dt, glob, json, os, re, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+CLAUDE = os.path.join(HOME, "Library/Application Support/Claude")
+IG = os.path.join(HOME, "Downloads/claude-skill/instagram")
+TECH = os.path.join(HOME, "Downloads/claude-skill/tech-page")
+GH_USER = "eshaananand"
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return default
+
+
+def iso(ms_or_str):
+    if ms_or_str is None:
+        return None
+    if isinstance(ms_or_str, (int, float)):
+        return dt.datetime.fromtimestamp(ms_or_str / 1000, dt.timezone.utc).isoformat()
+    return ms_or_str
+
+
+def parse_iso(s):
+    if not s:
+        return None
+    if isinstance(s, (int, float)):
+        return dt.datetime.fromtimestamp(s / 1000, dt.timezone.utc)
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+# ---------- cron ----------
+def _field(spec, lo, hi):
+    out = set()
+    for part in spec.split(","):
+        step = 1
+        if "/" in part:
+            part, step = part.split("/")
+            step = int(step)
+        if part == "*":
+            a, b = lo, hi
+        elif "-" in part:
+            a, b = map(int, part.split("-"))
+        else:
+            a = b = int(part)
+        out.update(range(a, b + 1, step))
+    return out
+
+
+def cron_sets(expr):
+    m, h, dom, mon, dow = expr.split()
+    dows = {d % 7 for d in _field(dow, 0, 7)}
+    return (_field(m, 0, 59), _field(h, 0, 23), _field(dom, 1, 31),
+            _field(mon, 1, 12), dows, dom == "*", dow == "*")
+
+
+def cron_match(sets, t):
+    M, H, D, MO, W, dom_any, dow_any = sets
+    if t.minute not in M or t.hour not in H or t.month not in MO:
+        return False
+    cdow = (t.weekday() + 1) % 7  # cron: 0 = Sunday
+    if dom_any or dow_any:
+        return (t.day in D) and (cdow in W)
+    return (t.day in D) or (cdow in W)
+
+
+def cron_times(expr, start, end):
+    """Local datetimes matching expr in [start, end)."""
+    sets = cron_sets(expr)
+    t = start.replace(second=0, microsecond=0)
+    out = []
+    while t < end:
+        if t.hour in sets[1] and cron_match(sets, t):
+            out.append(t)
+        t += dt.timedelta(minutes=1)
+    return out
+
+
+def cron_human(expr):
+    m, h, dom, mon, dow = expr.split()
+    try:
+        times = sorted(f"{hh:02d}:{mm:02d}" for hh in _field(h, 0, 23) for mm in _field(m, 0, 59))
+    except ValueError:
+        return expr
+    names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    days = "every day" if dow == "*" else ", ".join(names[d % 7] for d in sorted(_field(dow, 0, 7)))
+    return f"{', '.join(times)} · {days}"
+
+
+# ---------- schedulers ----------
+def project_of(task_id, cwd=""):
+    s = (task_id + " " + (cwd or "")).lower()
+    if "daybyte" in s or "tech-page" in s:
+        return "DayByte"
+    if "reeldash" in s or "instagram" in s:
+        return "ReelDash"
+    if "pulse" in s:
+        return "Pulse"
+    return "Other"
+
+
+def collect_schedulers():
+    base = os.path.join(CLAUDE, "claude-code-sessions")
+    tasks, runs = [], {}
+    for acct in glob.glob(os.path.join(base, "*", "*")):
+        try:
+            cfg = json.load(open(os.path.join(acct, "scheduled-tasks.json")))
+            tasks += cfg.get("scheduledTasks", [])
+        except (OSError, ValueError):
+            pass
+        for f in glob.glob(os.path.join(acct, "local_*.json")):
+            try:
+                d = json.load(open(f))
+            except (OSError, ValueError):
+                continue
+            tid = d.get("scheduledTaskId")
+            if not tid:
+                continue
+            p = d.get("postTurnSummary") or {}
+            created = d.get("createdAt")
+            last = d.get("lastActivityAt") or created
+            status = p.get("status_category")
+            finished = d.get("postTurnSummaryFor") and d.get("postTurnSummaryFor") == d.get("lastAssistantUuid")
+            if not status or not finished:
+                age_min = (time.time() * 1000 - (last or 0)) / 60000
+                status = "running" if age_min < 20 else (status or "stopped")
+            runs.setdefault(tid, []).append({
+                "at": iso(created),
+                "lastActivity": iso(last),
+                "status": status,
+                "detail": p.get("status_detail", ""),
+                "needs": p.get("needs_action", ""),
+                "summary": (d.get("turnWrapUp") or {}).get("description", ""),
+                "archived": bool(d.get("isArchived")),
+            })
+
+    now = dt.datetime.now().astimezone()
+    out = []
+    for t in tasks:
+        tid = t["id"]
+        r = sorted(runs.get(tid, []), key=lambda x: x["at"] or "", reverse=True)
+        cron = t.get("cronExpression")
+        fire = t.get("fireAt")
+        nxt, missed, today = None, [], []
+        if t.get("enabled"):
+            if cron:
+                upcoming = cron_times(cron, now, now + dt.timedelta(days=8))
+                nxt = upcoming[0].isoformat() if upcoming else None
+            elif fire and parse_iso(fire) > now:
+                nxt = iso(fire)
+        if cron:
+            day0 = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            today = [x.strftime("%H:%M") for x in cron_times(cron, day0, day0 + dt.timedelta(days=1))] if t.get("enabled") else []
+            if t.get("enabled"):
+                floor = parse_iso(t.get("missedRunScanFloor")) or (now - dt.timedelta(days=2))
+                created = dt.datetime.fromtimestamp(t.get("createdAt", 0) / 1000).astimezone()
+                start = max(now - dt.timedelta(days=2), floor, created)
+                run_times = [parse_iso(x["at"]) for x in r if x["at"]]
+                for due in cron_times(cron, start.astimezone(), now - dt.timedelta(minutes=30)):
+                    due = due.astimezone()
+                    if not any(due - dt.timedelta(minutes=10) <= rt <= due + dt.timedelta(hours=3) for rt in run_times):
+                        missed.append(due.isoformat())
+        out.append({
+            "id": tid,
+            "title": t.get("displayName") or tid,
+            "project": project_of(tid, t.get("cwd", "")),
+            "enabled": bool(t.get("enabled")),
+            "createdAt": iso(t.get("createdAt")),
+            "quiet": tid.startswith("pulse"),
+            "schedule": cron_human(cron) if cron else ("One-time · " + parse_iso(fire).astimezone().strftime("%d %b %H:%M") if fire else "Manual"),
+            "cron": cron,
+            "oneTime": bool(fire and not cron),
+            "todayTimes": today,
+            "next": nxt,
+            "lastRun": t.get("lastRunAt"),
+            "missed": missed,
+            "runs": r[:8],
+        })
+    out.sort(key=lambda x: (not x["enabled"], x["next"] or "9999"))
+    return out
+
+
+def collect_usage():
+    """Live limits from usage.json (written by the pulse-refresh task from the Claude app),
+    else the app's older plan-usage-history.json (5-hour and weekly only)."""
+    hist = None
+    try:
+        d = json.load(open(os.path.join(CLAUDE, "plan-usage-history.json")))
+        x = d["samples"][-1]
+        hist = {"at": iso(x["t"]), "windows": [
+            {"label": "5-hour limit", "used": x["u"].get("fh")},
+            {"label": "Weekly · all models", "used": x["u"].get("sd")}]}
+    except Exception:
+        pass
+    try:
+        u = json.load(open(os.path.join(ROOT, "usage.json")))
+        live = {"at": u["at"], "plan": u.get("plan"), "windows": [
+            {"label": w["label"], "used": w.get("percentUsed"), "resetsAt": w.get("resetsAt")} for w in u.get("windows", [])]}
+        if not hist or parse_iso(live["at"]) >= parse_iso(hist["at"]):
+            return live
+    except Exception:
+        pass
+    return hist
+
+
+# ---------- markdown helpers ----------
+def md_sections(text, level=2):
+    """Split markdown into [(heading, body)] at the given heading level."""
+    parts, cur, buf = [], None, []
+    mark = "#" * level + " "
+    for line in text.splitlines():
+        if line.startswith(mark):
+            if cur is not None or buf:
+                parts.append((cur, "\n".join(buf).strip()))
+            cur, buf = line[len(mark):].strip(), []
+        else:
+            buf.append(line)
+    parts.append((cur, "\n".join(buf).strip()))
+    return parts
+
+
+def md_tables(text):
+    """Return list of tables: {'head': [...], 'rows': [[...]]}."""
+    tables, lines = [], text.splitlines()
+    i = 0
+    while i < len(lines):
+        if lines[i].strip().startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|[\s:\-|]+\|\s*$", lines[i + 1]):
+            cells = lambda l: [c.strip() for c in l.strip().strip("|").split("|")]
+            head, rows = cells(lines[i]), []
+            i += 2
+            while i < len(lines) and lines[i].strip().startswith("|"):
+                rows.append(cells(lines[i]))
+                i += 1
+            tables.append({"head": head, "rows": rows})
+        else:
+            i += 1
+    return tables
+
+
+def strip_tables(text):
+    return "\n".join(l for l in text.splitlines() if not l.strip().startswith("|")).strip()
+
+
+# ---------- ReelDash ----------
+def tab_reeldash():
+    queue_md = read(os.path.join(IG, "content/QUEUE.md"))
+    rows, head = [], None
+    for t in md_tables(queue_md):
+        if t["head"] and t["head"][0].lower() == "id":
+            head = t["head"]
+            break
+    if head:  # rows may continue after text without a new header
+        for line in queue_md.splitlines():
+            if line.strip().startswith("|") and not re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
+                cells = [c.strip() for c in line.strip().strip("|").split("|")]
+                if len(cells) == len(head) and cells[0].lower() != "id":
+                    rows.append(dict(zip(head, cells)))
+    post_md = read(os.path.join(IG, "content/POST-LOG.md"))
+    posted = {}
+    for title, body in md_sections(post_md, 2):
+        tbl = md_tables(body)
+        if tbl:
+            posted[title or "Instagram"] ={"head": tbl[0]["head"], "rows": list(reversed(tbl[0]["rows"]))}
+    def plat(name):
+        for k, v in posted.items():
+            if name.lower() in k.lower():
+                return v
+        return {"head": [], "rows": []}
+    ig, yt = plat("Instagram"), plat("YouTube")
+    today = dt.date.today().isoformat()
+    upcoming = [r for r in rows if "to post" in (r.get("Instagram", "") + r.get("YouTube", "")).lower()]
+    waiting = [r for r in rows if "needs-approval" in r.get("status", "").lower() or "needs approval" in r.get("status", "").lower()]
+
+    stats = md_sections(read(os.path.join(IG, "reviews/STATS-LOG.md")), 2)
+    stats = [s for s in stats if s[0]]
+    latest_stats = stats[-1] if stats else (None, "")
+
+    return {
+        "id": "reeldash", "title": "ReelDash", "icon": "🎬",
+        "kpis": [
+            {"label": "Posted today", "value": sum(1 for r in ig["rows"] + yt["rows"] if len(r) > 1 and today in r[1]), "hint": "IG + YT"},
+            {"label": "Still to post", "value": len(upcoming)},
+            {"label": "Waiting your OK", "value": len(waiting), "warn": len(waiting) > 0},
+            {"label": "YouTube Shorts", "value": len(yt["rows"])},
+            {"label": "Instagram reels", "value": len(ig["rows"])},
+        ],
+        "sections": [
+            {"title": "Today", "short": "Today", "kind": "md", "body": read(os.path.join(IG, "content/TODAY.md")).split("\n", 1)[-1]},
+            {"title": "Queue (upcoming + recent)", "short": "Queue", "kind": "cards", "rows": rows, "titleKey": "id", "subKey": "topic / format"},
+            {"title": "Latest numbers · " + (latest_stats[0] or ""), "short": "Numbers", "kind": "md", "body": latest_stats[1]},
+            {"title": "Posted on YouTube", "short": "YouTube", "kind": "table", "table": yt, "limit": 8},
+            {"title": "Posted on Instagram", "short": "Instagram", "kind": "table", "table": ig, "limit": 8},
+        ],
+    }
+
+
+# ---------- DayByte ----------
+def tab_daybyte():
+    plan = read(os.path.join(TECH, "MONTH-01.txt"))
+    planned = {}
+    cur = None
+    for line in plan.splitlines():
+        m = re.match(r"^Day (\d+)\s+A:\s*(.*)", line)
+        if m:
+            cur = int(m.group(1)); planned[cur] = {"A": m.group(2).strip()}
+            continue
+        m = re.match(r"^\s+B:\s*(.*)", line)
+        if m and cur:
+            planned[cur]["B"] = m.group(1).strip()
+    days, posted = [], 0
+    for d in sorted(glob.glob(os.path.join(TECH, "content/day*"))):
+        n = int(re.sub(r"\D", "", os.path.basename(d)) or 0)
+        text = read(os.path.join(d, "TEXT.md"))
+        titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
+        pm = re.search(r"POSTED\s+(\S+)", text)
+        vids = glob.glob(os.path.join(TECH, "videos", os.path.basename(d), "*.mp4"))
+        status = f"posted {pm.group(1)}" if pm else ("built, not posted" if vids else "in progress")
+        posted += 1 if pm else 0
+        days.append({"day": f"Day {n:02d}", "status": status, "videos": len(vids),
+                     "titles": " / ".join(titles) or " / ".join(planned.get(n, {}).values())})
+    next_days = [k for k in sorted(planned) if k > len(days)][:3]
+    upcoming = [{"day": f"Day {k:02d}", "status": "planned", "titles": planned[k].get("A", "") + " / " + planned[k].get("B", "")} for k in next_days]
+
+    report = md_sections(read(os.path.join(TECH, "content/REPORT.md")), 2)
+    report = [s for s in report if s[0]]
+    sections = [
+        {"title": "Days built / posted", "short": "Days", "kind": "cards", "rows": list(reversed(days)), "titleKey": "day", "subKey": "titles"},
+        {"title": "Coming up (Month 1 plan)", "short": "Plan", "kind": "cards", "rows": upcoming, "titleKey": "day", "subKey": "titles"},
+    ]
+    if report:
+        sections.insert(0, {"title": "Latest report · " + report[-1][0], "short": "Report", "kind": "md", "body": report[-1][1]})
+    else:
+        sections.append({"title": "Report", "short": "Report", "kind": "md", "body": "No content/REPORT.md yet. The 9 PM daily run writes views, likes, subscribers and comments here."})
+    return {
+        "id": "daybyte", "title": "DayByte", "icon": "💡",
+        "kpis": [
+            {"label": "Days posted", "value": f"{posted}/30"},
+            {"label": "Videos built", "value": sum(d["videos"] for d in days)},
+            {"label": "Next topic", "value": f"Day {len(days) + 1:02d}" if len(days) < 30 else "done"},
+        ],
+        "sections": sections,
+    }
+
+
+TABS = []  # old project tabs replaced by SOCIAL
+
+# ---------- Social: page -> platform -> videos / numbers / upcoming ----------
+def has_num(x):
+    return bool(re.search(r"\d", x or "")) and " / " not in (x or "") and "not available" not in (x or "")
+
+
+def latest_numbers(stats_md, platform):
+    """Newest STATS-LOG section with real numbers for this platform."""
+    secs = [x for x in md_sections(stats_md, 2) if x[0]]
+    for title, body in reversed(secs):
+        out = []
+        for t in md_tables(body):
+            h = [c.lower() for c in t["head"]]
+            if "platform" not in h or "views" not in h:
+                continue
+            for r in t["rows"]:
+                row = dict(zip(h, r))
+                if platform.lower() in row.get("platform", "").lower() and has_num(row.get("views")):
+                    stats = []
+                    for key, lab in (("views", "views"), ("stayed / non-follower %", "stayed"), ("likes", "likes"),
+                                     ("comments", "comments"), ("saves", "saves"), ("shares", "shares"), ("follows/subs", "new subs")):
+                        v = row.get(key, "")
+                        v = re.sub(r"\s*stayed$", "", v or "")
+                        if v and v not in ("-", "n/a") and "not " not in v:
+                            stats.append({"k": lab, "v": v})
+                    out.append({"title": row.get("video", ""), "stats": stats})
+        if out:
+            return {"asOf": title, "rows": out}
+    return {"asOf": None, "rows": []}
+
+
+def reeldash_social():
+    post_md = read(os.path.join(IG, "content/POST-LOG.md"))
+    logs = {}
+    for title, body in md_sections(post_md, 2):
+        tbl = md_tables(body)
+        if tbl:
+            logs["youtube" if title and "youtube" in title.lower() else "instagram"] = tbl[0]
+    queue_md = read(os.path.join(IG, "content/QUEUE.md"))
+    head, qrows = None, []
+    for t in md_tables(queue_md):
+        if t["head"] and t["head"][0].lower() == "id":
+            head = t["head"]; break
+    if head:
+        for line in queue_md.splitlines():
+            if line.strip().startswith("|") and not re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
+                c = [x.strip() for x in line.strip().strip("|").split("|")]
+                if len(c) == len(head) and c[0].lower() != "id":
+                    qrows.append(dict(zip(head, c)))
+    stats_md = read(os.path.join(IG, "reviews/STATS-LOG.md"))
+    plats = []
+    for pid, name in (("instagram", "Instagram"), ("youtube", "YouTube")):
+        t = logs.get(pid, {"head": [], "rows": []})
+        h = [c.lower() for c in t["head"]]
+        vids = []
+        for r in reversed(t["rows"]):
+            row = dict(zip(h, r))
+            notes = row.get("notes", "")
+            m = re.search(r'Title "([^"]+)"', notes)
+            f = re.search(r"\(([^)]+)\)", row.get("file", ""))
+            vids.append({"title": m.group(1) if m else (f.group(1) if f else row.get("file", "")),
+                         "when": (row.get("date", "")[:10] + " " + row.get("time (ist)", row.get("time", ""))).strip(),
+                         "link": (re.search(r"https?://\S+", row.get("link", "")) or [None])[0] if row.get("link") else None,
+                         "note": notes[:160]})
+        up = [{"id": r["id"], "when": r.get("slot", ""), "title": r.get("topic / format", ""), "status": r.get("status", "")}
+              for r in qrows if "to post" in r.get(name, "").lower()]
+        nums = latest_numbers(stats_md, name)
+        total_views = 0
+        for r in nums["rows"]:
+            v = next((x["v"] for x in r["stats"] if x["k"] == "views"), "")
+            m = re.match(r"[\d,]+", v.strip())
+            total_views += int(m.group(0).replace(",", "")) if m else 0
+        plats.append({"id": pid, "title": name, "handle": "@reeldashx",
+                      "kpis": [{"label": "Posted", "value": len(vids)}, {"label": "To post", "value": len(up)},
+                               {"label": "Views (latest read)", "value": f"{total_views:,}" if total_views else "—"}],
+                      "videos": vids, "numbers": nums, "upcoming": up})
+    return {"id": "reeldash", "title": "ReelDash", "sub": "Discipline & focus", "platforms": plats}
+
+
+def daybyte_social():
+    plan = read(os.path.join(TECH, "MONTH-01.txt"))
+    planned, cur = {}, None
+    for line in plan.splitlines():
+        m = re.match(r"^Day (\d+)\s+A:\s*(.*)", line)
+        if m:
+            cur = int(m.group(1)); planned[cur] = [m.group(2).strip()]; continue
+        m = re.match(r"^\s+B:\s*(.*)", line)
+        if m and cur:
+            planned[cur].append(m.group(1).strip())
+    yt, ig, done = [], [], 0
+    for d in sorted(glob.glob(os.path.join(TECH, "content/day*"))):
+        n = int(re.sub(r"\D", "", os.path.basename(d)) or 0)
+        text = read(os.path.join(d, "TEXT.md"))
+        titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
+        pm = re.search(r"## POSTED\s+(\S+)(.*)", text, re.S)
+        if not pm:
+            continue
+        done = max(done, n)
+        block = pm.group(2)
+        ytline = next((l for l in block.splitlines() if "youtube" in l.lower()), "")
+        links = re.findall(r"https?://\S+?(?=[\s,]|$)", ytline)
+        for i, t in enumerate(titles):
+            yt.append({"title": t, "when": f"Day {n:02d} · {pm.group(1)}", "link": links[i] if i < len(links) else None, "note": ""})
+            ig.append({"title": t, "when": f"Day {n:02d} · {pm.group(1)}", "link": None, "note": ""})
+    up = []
+    for k in sorted(planned):
+        if k > done and len(up) < 6:
+            for i, t in enumerate(planned[k]):
+                up.append({"id": f"Day {k:02d} {'AB'[i]}", "when": "12:00" if i == 0 else "18:00", "title": t, "status": "planned"})
+    report = read(os.path.join(TECH, "content/REPORT.md"))
+    plats = []
+    for pid, name, handle, vids in (("instagram", "Instagram", "@daybytetech", ig), ("youtube", "YouTube", "@daybyte", yt)):
+        nums = latest_numbers(report, name) if report else {"asOf": None, "rows": []}
+        plats.append({"id": pid, "title": name, "handle": handle,
+                      "kpis": [{"label": "Posted", "value": len(vids)}, {"label": "Day", "value": f"{done}/30"}],
+                      "videos": list(reversed(vids)), "numbers": nums, "upcoming": up,
+                      "numbersNote": None if report else "Numbers appear after the first 9 PM DayByte report."})
+    return {"id": "daybyte", "title": "DayByte", "sub": "Tech explained", "platforms": plats}
+
+
+SOCIAL = [reeldash_social, daybyte_social]
+
+
+# ---------- Next 5 days: is each slot's video made and approved? ----------
+def slot_state(status, ig="", yt="", past=False):
+    st = (status or "").lower()
+    both = (ig + " " + yt).lower()
+    if st.startswith("posted") and "to post" not in both and "still to post" not in st:
+        return "posted"
+    if "needs-approval" in st or "needs approval" in st or "waiting" in st:
+        return "waiting"
+    if "approved" in st:
+        return "late" if past else "ready"
+    return "waiting"
+
+
+def plan5():
+    now = dt.datetime.now()
+    days = [(now + dt.timedelta(days=i)).date() for i in range(5)]
+    # ReelDash: 10:00, 15:00, 19:00 from QUEUE.md
+    queue_md = read(os.path.join(IG, "content/QUEUE.md"))
+    head, rows = None, []
+    for t in md_tables(queue_md):
+        if t["head"] and t["head"][0].lower() == "id":
+            head = t["head"]; break
+    if head:
+        for line in queue_md.splitlines():
+            if line.strip().startswith("|") and not re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
+                c = [x.strip() for x in line.strip().strip("|").split("|")]
+                if len(c) == len(head) and c[0].lower() != "id":
+                    rows.append(dict(zip(head, c)))
+    # DayByte: day N goes out on 15 Dec + N at 12:00 and 18:00
+    db_start = dt.date(2026, 12, 15)
+    plan = read(os.path.join(TECH, "MONTH-01.txt"))
+    planned, cur = {}, None
+    for line in plan.splitlines():
+        m = re.match(r"^Day (\d+)\s+A:\s*(.*)", line)
+        if m:
+            cur = int(m.group(1)); planned[cur] = [m.group(2).strip()]; continue
+        m = re.match(r"^\s+B:\s*(.*)", line)
+        if m and cur:
+            planned[cur].append(m.group(1).strip())
+    out = []
+    for d in days:
+        entry = {"date": d.isoformat(), "reeldash": [], "daybyte": []}
+        for hhmm in ("10:00", "15:00", "19:00"):
+            slot_dt = dt.datetime.combine(d, dt.time(int(hhmm[:2]), int(hhmm[3:])))
+            match = [r for r in rows if r.get("slot", "").startswith(f"{d.isoformat()} {hhmm}")]
+            if match:
+                r = match[0]
+                entry["reeldash"].append({"time": hhmm, "id": r["id"], "title": r.get("topic / format", "")[:70],
+                                          "state": slot_state(r.get("status"), r.get("Instagram", ""), r.get("YouTube", ""), slot_dt < now)})
+            else:
+                entry["reeldash"].append({"time": hhmm, "id": "", "title": "", "state": "missing"})
+        n = (d - db_start).days
+        folder = os.path.join(TECH, "content", f"day{n:02d}")
+        text = read(os.path.join(folder, "TEXT.md"))
+        vids = glob.glob(os.path.join(TECH, "videos", f"day{n:02d}", "*.mp4"))
+        titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text) or planned.get(n, [])
+        if "## POSTED" in text:
+            state = "posted"
+        elif re.search(r"SCHEDULED", text):
+            state = "ready"
+        elif vids:
+            state = "waiting"
+        else:
+            state = "missing"
+        for i, hhmm in enumerate(("12:00", "18:00")):
+            entry["daybyte"].append({"time": hhmm, "id": f"Day {n:02d} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": state})
+        out.append(entry)
+    return out
+
+
+
+# ---------- alerts ----------
+def alerts(scheds, usage):
+    out = []
+    for s in scheds:
+        if not s["enabled"]:
+            continue
+        last = s["runs"][0] if s["runs"] else None
+        if last and last["status"] in ("blocked", "failed", "needs_input", "stopped"):
+            out.append({"level": "bad" if last["status"] == "failed" else "warn", "task": s["title"],
+                        "text": last["needs"] or last["detail"] or last["summary"] or last["status"], "at": last["at"]})
+        for m in s["missed"]:
+            out.append({"level": "warn", "task": s["title"], "text": "Missed run (Mac asleep or app closed?)", "at": m})
+    if usage:
+        for w in usage.get("windows", []):
+            v = w.get("used") or 0
+            if v >= 80:
+                out.append({"level": "bad" if v >= 95 else "warn", "task": "Claude usage", "text": f"{w['label']} at {v}%", "at": usage["at"]})
+    return out
+
+
+def build():
+    scheds = collect_schedulers()
+    usage = collect_usage()
+    tabs = []
+    for fn in TABS:
+        try:
+            tabs.append(fn())
+        except Exception as e:  # one broken tab must not kill the rest
+            tabs.append({"id": fn.__name__, "title": fn.__name__, "kpis": [], "sections": [{"title": "Error", "kind": "md", "body": f"Collector error: {e}"}]})
+    social = []
+    for fn in SOCIAL:
+        try:
+            social.append(fn())
+        except Exception as e:
+            social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
+    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(),
+            "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs}
+
+
+# ---------- encrypt + push ----------
+KDF_ITER = 600_000  # OWASP 2023 minimum for PBKDF2-SHA256
+ALLOWED = {"data.enc.json"}  # the only file the collector may ever commit
+
+
+def enc_ok(path):
+    """True only if the file is the encrypted envelope and nothing readable."""
+    try:
+        e = json.load(open(path))
+    except (OSError, ValueError):
+        return False
+    return set(e) == {"v", "kdf", "iter", "salt", "iv", "ct"} and len(base64.b64decode(e["ct"])) > 16
+
+
+def encrypt(obj, passphrase):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    from cryptography.hazmat.primitives import hashes
+    salt, iv = os.urandom(16), os.urandom(12)
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=KDF_ITER).derive(passphrase.encode())
+    ct = AESGCM(key).encrypt(iv, json.dumps(obj, ensure_ascii=False).encode(), None)
+    b = lambda x: base64.b64encode(x).decode()
+    return {"v": 1, "kdf": "PBKDF2-SHA256", "iter": KDF_ITER, "salt": b(salt), "iv": b(iv), "ct": b(ct)}
+
+
+def git(*args, check=True):
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, text=True, check=check)
+
+
+def push():
+    helper = f"!f() {{ echo username={GH_USER}; echo password=$(gh auth token --user {GH_USER}); }}; f"
+    env_path = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+    os.environ["PATH"] = env_path + ":" + os.environ.get("PATH", "")
+    if not enc_ok(os.path.join(ROOT, "data.enc.json")):
+        return "blocked: data.enc.json is not encrypted, nothing pushed"
+    git("add", "data.enc.json")
+    staged = set(git("diff", "--cached", "--name-only").stdout.split())
+    if not staged:
+        return "no change"
+    if staged - ALLOWED:
+        git("reset", "-q")
+        return "blocked: other files were staged (" + ", ".join(sorted(staged - ALLOWED)) + "), nothing pushed"
+    git("commit", "-q", "-m", "data: refresh")
+    r = subprocess.run(["git", "-C", ROOT, "-c", "credential.helper=", "-c", f"credential.helper={helper}", "push", "-q", "origin", "main"],
+                       capture_output=True, text=True)
+    return "pushed" if r.returncode == 0 else "push failed: " + r.stderr.strip()[-300:]
+
+
+def main():
+    import fcntl  # one run at a time (several sessions may finish together)
+    lock = open(os.path.join(ROOT, ".lock"), "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("another run in progress"); return
+    data = build()
+    plain = os.path.join(ROOT, "data.json")
+    # only republish when something other than the timestamp changed, or hourly
+    old = {}
+    try:
+        old = json.load(open(plain))
+    except (OSError, ValueError):
+        pass
+    strip = lambda d: {k: v for k, v in d.items() if k != "generatedAt"}
+    changed = strip(old) != strip(data)
+    stale = True
+    if old.get("generatedAt"):
+        stale = (dt.datetime.now().astimezone() - parse_iso(old["generatedAt"])).total_seconds() > 3500
+    if not (changed or stale or "--force" in sys.argv):
+        print("unchanged"); return
+    json.dump(data, open(plain, "w"), ensure_ascii=False, indent=1)
+    secret = read(os.path.join(ROOT, ".secret")).strip()
+    if len(secret) < 20:
+        sys.exit("missing or weak .secret passphrase file; nothing written")
+    json.dump(encrypt(data, secret), open(os.path.join(ROOT, "data.enc.json"), "w"))
+    print("built", "changed" if changed else "heartbeat")
+    if "--push" in sys.argv:
+        print(push())
+
+
+if __name__ == "__main__":
+    main()

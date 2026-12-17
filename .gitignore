@@ -1,0 +1,10 @@
+.secret
+*.secret
+data.json
+usage.json
+.venv/
+__pycache__/
+logs/
+.lock
+*.log
+.env*

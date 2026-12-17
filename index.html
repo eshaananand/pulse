@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Pulse">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<title>Pulse</title>
+<style>
+:root{--bg:#0a0f1a;--card:#121a2a;--card2:#1a2438;--line:rgba(255,255,255,.07);--text:#eef2f8;--mute:#8592ab;--accent:#5cd0f5;--ok:#34d399;--warn:#fbbf24;--bad:#fb7185;--run:#a78bfa}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+header{position:sticky;top:0;z-index:5;background:rgba(10,15,26,.85);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);padding:calc(env(safe-area-inset-top) + 12px) 20px 12px;display:flex;align-items:center;gap:6px}
+header h1{font-size:22px;font-weight:700;letter-spacing:-.02em;margin:0;flex:1;display:flex;align-items:center;gap:6px}
+#back{background:none;border:0;padding:0 6px 0 0;font-size:26px;line-height:1;color:var(--accent)}
+#fresh{font-size:12px;color:var(--mute);margin-right:4px}
+#fresh b{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+button{font:inherit;color:inherit;background:var(--card2);border:0;border-radius:12px;padding:8px 12px}
+.ib{background:transparent;width:36px;height:36px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute)}
+.ib svg{width:20px;height:20px}
+main{padding:6px 20px calc(env(safe-area-inset-bottom) + 96px);max-width:640px;margin:0 auto}
+nav{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 10px);z-index:5;display:flex;background:rgba(22,30,47,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid var(--line);border-radius:22px;padding:6px;max-width:520px;margin:0 auto}
+nav a{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;color:var(--mute);text-decoration:none;font-size:10.5px;font-weight:500;border-radius:16px}
+nav a svg{width:22px;height:22px}
+nav a.on{color:var(--text);background:rgba(92,208,245,.12)}
+nav a.on svg{color:var(--accent)}
+nav a i{position:absolute;top:3px;left:calc(50% + 6px);font-style:normal;background:var(--bad);color:#fff;border-radius:9px;min-width:16px;height:16px;line-height:16px;padding:0 4px;font-size:10px;text-align:center}
+.card{background:var(--card);border-radius:20px;padding:16px 18px;margin-bottom:12px}
+a.card{display:block;color:inherit;text-decoration:none}
+.hero{padding:22px 4px 18px}
+.hero .big{font-size:30px;font-weight:700;letter-spacing:-.02em;line-height:1.15}
+.hero .sub{color:var(--mute);margin-top:6px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:10px;vertical-align:4px}
+.tile{display:flex;align-items:center;gap:16px;background:var(--card);border-radius:22px;padding:18px 20px;margin-bottom:12px;color:inherit;text-decoration:none}
+.tile .num{font-size:34px;font-weight:700;letter-spacing:-.03em;min-width:56px}
+.tile .lab{font-weight:600}
+.tile .s{margin-top:2px}
+.tile .chev{margin-left:auto;color:var(--mute);font-size:22px}
+.ring{--p:0;--c:var(--accent);width:58px;height:58px;border-radius:50%;background:conic-gradient(var(--c) calc(var(--p)*1%),var(--card2) 0);display:grid;place-items:center;flex:none}
+.ring b{width:46px;height:46px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:13px}
+.ring.lg{width:120px;height:120px}.ring.lg b{width:100px;height:100px;font-size:26px}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.t{font-weight:600}
+.s{color:var(--mute);font-size:13px}
+.lbl{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.07em;margin:22px 4px 10px}
+.chip{display:inline-block;font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--card2);color:var(--mute);white-space:nowrap}
+.chip.ok{background:rgba(52,211,153,.13);color:var(--ok)}
+.chip.warn{background:rgba(251,191,36,.13);color:var(--warn)}
+.chip.bad{background:rgba(251,113,133,.14);color:var(--bad)}
+.chip.run{background:rgba(167,139,250,.16);color:var(--run)}
+.chip.info{background:rgba(92,208,245,.12);color:var(--accent)}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.kpi{background:var(--card);border-radius:18px;padding:14px 16px}
+.kpi .v{font-size:26px;font-weight:700;letter-spacing:-.02em}
+.kpi .l{font-size:12.5px;color:var(--mute)}
+.kpi.warn .v{color:var(--warn)}
+.alert{position:relative;padding-left:22px}
+.alert:before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:4px;border-radius:0 4px 4px 0;background:var(--warn)}
+.alert.bad:before{background:var(--bad)}
+.tl .it{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tl .it:last-child{border:0}
+.tl .tm{font-weight:700;font-variant-numeric:tabular-nums;width:48px;flex:none}
+.tl .it.past{opacity:.55}
+details summary{list-style:none;cursor:pointer}
+details summary::-webkit-details-marker{display:none}
+.runs{margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+.runs .r{padding:8px 0;border-bottom:1px solid var(--line)}
+.runs .r:last-child{border:0}
+.md{overflow-wrap:anywhere}
+.md h4{margin:14px 0 6px;font-size:15px}
+.md h4:first-child{margin-top:0}
+.md p{margin:6px 0}
+.md ul{margin:6px 0;padding-left:20px}
+.md code{background:var(--card2);padding:1px 5px;border-radius:5px;font-size:13px}
+a{color:var(--accent)}
+.mini{background:var(--card2);border-radius:14px;padding:10px 12px;margin:8px 0}
+.mini .k{color:var(--mute);font-size:12px}
+.more{width:100%;margin-top:6px}
+.seg{display:flex;gap:6px;overflow-x:auto;margin:4px -20px 14px;padding:0 20px;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{font-size:13.5px;font-weight:600;padding:8px 14px;white-space:nowrap;background:var(--card);color:var(--mute);border-radius:20px}
+.seg button.on{background:var(--text);color:var(--bg)}
+.list .li{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--line)}
+.list .li:last-child{border:0}
+#lock{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;justify-content:center;padding:32px;z-index:10;max-width:480px;margin:0 auto}
+#lock[hidden]{display:none}
+#lock input{font:inherit;font-size:17px;width:100%;padding:14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--text);margin:16px 0}
+#lock button{width:100%;padding:14px;background:var(--accent);color:#04121c;font-weight:700;border-radius:14px}
+#sheet{position:fixed;inset:0;z-index:8;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
+#sheet[hidden]{display:none}
+.sheetin{background:var(--card);border-radius:24px 24px 0 0;padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);width:100%;max-width:640px;margin:0 auto}
+.sheetin .btn{display:block;width:100%;text-align:left;margin-top:10px;padding:14px}
+.empty{color:var(--mute);text-align:center;padding:40px 10px}
+.filter{display:flex;gap:6px;overflow-x:auto;margin:4px -20px 14px;padding:0 20px;scrollbar-width:none}
+.filter button{font-size:13.5px;font-weight:600;padding:8px 14px;white-space:nowrap;background:var(--card);color:var(--mute);border-radius:20px}
+.filter button.on{background:var(--text);color:var(--bg)}
+</style>
+</head>
+<body>
+<div id="lock" hidden>
+  <div style="font-size:40px">📡</div>
+  <h1 style="margin:6px 0 0">Pulse</h1>
+  <div id="pwbox">
+    <div class="s">Enter your passphrase once. It stays on this phone.</div>
+    <input id="pass" type="password" autocomplete="current-password" placeholder="passphrase">
+    <button id="unlock">Unlock</button>
+  </div>
+  <div id="biobox" hidden>
+    <div class="s">Locked. Use Face ID or your fingerprint to open.</div>
+    <button id="biounlock" style="margin-top:16px">🔓 Unlock</button>
+    <button id="usepw" style="margin-top:10px;background:transparent;color:var(--mute);border:1px solid var(--line)">Use passphrase instead</button>
+  </div>
+  <div id="lockerr" class="s" style="color:var(--bad);margin-top:10px"></div>
+</div>
+<header><h1><button id="back" hidden aria-label="Back">‹</button><span id="title">Pulse</span></h1><div id="fresh"></div><button id="refresh" class="ib" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button><button id="lockbtn" class="ib" aria-label="Security"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button></header>
+<div id="sheet" hidden><div class="sheetin">
+  <div class="row"><b class="grow">Security</b><button id="sheetx">✕</button></div>
+  <div id="sheetbody"></div>
+</div></div>
+<main id="main"><div class="empty">Loading…</div></main>
+<nav id="nav"></nav>
+<script>
+const APP_VERSION = 8;
+const $ = s => document.querySelector(s);
+let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
+
+// ---------- crypto ----------
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function decrypt(enc, pass) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name:'PBKDF2', salt:b64(enc.salt), iterations:enc.iter, hash:'SHA-256'}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv:b64(enc.iv)}, key, b64(enc.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+// ---------- helpers ----------
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const D = s => s ? new Date(s) : null;
+function ago(s) {
+  const d = D(s); if (!d) return '—';
+  const m = Math.round((Date.now() - d) / 60000);
+  if (m < -60*24) return 'in ' + Math.round(-m/1440) + 'd';
+  if (m < -59) return 'in ' + Math.round(-m/60) + 'h';
+  if (m < 0) return 'in ' + (-m) + 'm';
+  if (m < 1) return 'just now';
+  if (m < 60) return m + 'm ago';
+  if (m < 1440) return Math.round(m/60) + 'h ago';
+  return Math.round(m/1440) + 'd ago';
+}
+const hm = s => D(s)?.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) || '—';
+const dayhm = s => { const d = D(s); if (!d) return '—'; const t = new Date(); const same = d.toDateString() === t.toDateString(); return (same ? 'Today ' : d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}) + ' ') + hm(s); };
+function statusClass(s) {
+  s = String(s || '').toLowerCase();
+  if (/fail|error|bad|missed/.test(s)) return 'bad';
+  if (/running/.test(s)) return 'run';
+  if (/blocked|needs|wait|signed out|held|not posted|stopped|review/.test(s)) return 'warn';
+  if (/posted|completed|done|succeeded|live/.test(s)) return 'ok';
+  if (/approved|to post|planned|next|built/.test(s)) return 'info';
+  return '';
+}
+const chip = (txt, cls) => `<span class="chip ${cls ?? statusClass(txt)}">${esc(txt)}</span>`;
+function inline(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (m, p, u) => `${p}<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https?:\/\/(www\.)?/, '').slice(0, 38)}${u.length > 46 ? '…' : ''}</a>`);
+}
+function tableCards(head, rows, limit) {
+  let html = '';
+  rows.slice(0, limit || rows.length).forEach(r => {
+    html += `<div class="mini"><div class="t">${inline(r[0])}</div>`;
+    r.slice(1).forEach((c, i) => { if (c && c !== '-' && c !== '—') html += `<div><span class="k">${esc(head[i+1] || '')}:</span> ${inline(c)}</div>`; });
+    html += '</div>';
+  });
+  return html;
+}
+function md(src) {
+  const lines = String(src || '').split('\n'); let out = '', list = false, i = 0;
+  const close = () => { if (list) { out += '</ul>'; list = false; } };
+  while (i < lines.length) {
+    const l = lines[i];
+    if (l.trim().startsWith('|') && i + 1 < lines.length && /^\s*\|[\s:\-|]+\|\s*$/.test(lines[i+1])) {
+      close();
+      const cells = x => x.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const head = cells(l); const rows = []; i += 2;
+      while (i < lines.length && lines[i].trim().startsWith('|')) rows.push(cells(lines[i++]));
+      out += tableCards(head, rows); continue;
+    }
+    let m;
+    if ((m = l.match(/^(#{1,6})\s+(.*)/))) { close(); out += `<h4>${inline(m[2])}</h4>`; }
+    else if ((m = l.match(/^\s*[-*]\s+(.*)/))) { if (!list) { out += '<ul>'; list = true; } out += `<li>${inline(m[1])}</li>`; }
+    else if (l.trim()) { close(); out += `<p>${inline(l)}</p>`; }
+    else close();
+    i++;
+  }
+  close(); return out;
+}
+
+// ---------- views ----------
+const ICON = {
+  home: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
+  today: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  alerts: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  reeldash: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/>',
+  daybyte: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/>',
+  social: '<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>',
+  instagram: '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r=".8" fill="currentColor"/>',
+  youtube: '<rect x="2.5" y="5" width="19" height="14" rx="4"/><path d="M10 9l5 3-5 3z"/>',
+  plan: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  other: '<rect x="4" y="4" width="16" height="16" rx="4"/>'
+};
+const svg = k => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[k] || ICON.other}</svg>`;
+let SEG = {};
+function runStatus(r) { return r.status === 'completed' ? 'done' : r.status === 'review_ready' ? 'done' : r.status; }
+const active = () => (DATA.schedulers || []).filter(s => s.enabled);
+const uw = () => DATA.usage?.windows || [];
+const uget = re => uw().find(w => re.test(w.label));
+const usagePct = () => uw().length ? Math.max(...uw().filter(w => /weekly/i.test(w.label)).map(w => w.used || 0)) : null;
+const shortLabel = l => l.replace(/^Weekly · /, '').replace(/ limit$/, '').replace('all models', 'All models');
+function resetIn(s) { const d = D(s); if (!d) return ''; const m = Math.max(0, Math.round((d - Date.now()) / 60000)); return m >= 1440 ? Math.floor(m/1440) + 'd ' + Math.floor(m%1440/60) + 'h' : m >= 60 ? Math.floor(m/60) + 'h ' + m%60 + 'm' : m + 'm'; }
+const ringColor = v => v >= 95 ? 'var(--bad)' : v >= 80 ? 'var(--warn)' : 'var(--accent)';
+const ring = (v, lg) => `<div class="ring ${lg ? 'lg' : ''}" style="--p:${v || 0};--c:${ringColor(v)}"><b>${v ?? '—'}%</b></div>`;
+
+function todayItems() {
+  const items = [], today = new Date().toDateString();
+  active().filter(s => !s.quiet).forEach(s => {
+    const times = s.oneTime ? (s.next && D(s.next).toDateString() === today ? [hm(s.next)] : []) : s.todayTimes;
+    times.forEach(t => {
+      const [h, m] = t.split(':').map(Number); const due = new Date(); due.setHours(h, m, 0, 0);
+      if (s.createdAt && due < D(s.createdAt)) return;
+      const run = (s.runs || []).find(r => { const a = D(r.at); return a >= new Date(due - 10*60000) && a <= new Date(+due + 3*3600000); });
+      let cls = 'info', label = 'upcoming';
+      if (run) { label = runStatus(run); cls = statusClass(label) || 'ok'; if (cls === 'info') cls = 'ok'; }
+      else if (Date.now() > +due + 30*60000) { label = 'missed'; cls = 'bad'; }
+      else if (Date.now() > +due) { label = 'due now'; cls = 'run'; }
+      items.push({due, t, s, run, cls, label});
+    });
+  });
+  return items.sort((a, b) => a.due - b.due);
+}
+
+function viewHome() {
+  const a = DATA.alerts || [], act = active();
+  const running = act.filter(s => s.runs?.[0]?.status === 'running').length;
+  const nxt = act.filter(s => s.next && !s.quiet).sort((x, y) => D(x.next) - D(y.next))[0];
+  const u = DATA.usage, up = usagePct();
+  const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  return `
+  <div class="hero">
+    <div class="s">${greet}</div>
+    <div class="big"><span class="dot" style="background:${a.length ? 'var(--warn)' : 'var(--ok)'}"></span>${a.length ? a.length + (a.length > 1 ? ' things need' : ' thing needs') + ' you' : 'All running smoothly'}</div>
+    ${nxt ? `<div class="sub">Next: ${esc(nxt.project)} at ${hm(nxt.next)} · ${ago(nxt.next)}</div>` : ''}
+  </div>
+  <a class="tile" href="#sched"><div class="num">${act.length}</div><div><div class="lab">Schedulers</div><div class="s">${running ? running + ' running now' : 'active'}</div></div><span class="chev">›</span></a>
+  <a class="tile" href="#alerts"><div class="num" style="color:${a.length ? 'var(--warn)' : 'var(--ok)'}">${a.length}</div><div><div class="lab">Problems</div><div class="s">${a.length ? esc(a[0].text).slice(0, 48) + (a[0].text.length > 48 ? '…' : '') : 'nothing blocked or missed'}</div></div><span class="chev">›</span></a>
+  <a class="tile" href="#usage">${ring(up)}<div><div class="lab">Claude usage</div><div class="s">${u ? uw().filter(w => /weekly/i.test(w.label)).map(w => `${shortLabel(w.label)} ${100 - (w.used || 0)}% left`).join(' · ') : 'no data yet'}</div></div><span class="chev">›</span></a>`;
+}
+
+function viewToday() {
+  const items = todayItems();
+  if (!items.length) return '<div class="empty">Nothing scheduled today</div>';
+  const now = Date.now();
+  return `<div class="hero" style="padding-top:8px"><div class="s">${new Date().toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'})}</div><div class="big">${items.filter(x => x.due > now).length} runs left today</div></div>
+  <div class="card tl">${items.map(x => `<div class="it ${x.due < now && x.cls !== 'bad' && x.cls !== 'warn' ? 'past' : ''}"><div class="tm">${x.t}</div><div class="grow"><div class="row"><span class="grow t">${esc(x.s.project)}</span>${chip(x.label, x.cls)}</div><div class="s">${esc(x.s.title.replace(/^(ReelDash|DayByte):\s*/, ''))}</div></div></div>`).join('')}</div>`;
+}
+
+function viewAlerts() {
+  const a = DATA.alerts || [];
+  if (!a.length) return `<div class="hero"><div class="big"><span class="dot" style="background:var(--ok)"></span>Nothing needs you</div><div class="sub">No blocked, failed or missed runs.</div></div>`;
+  return a.map(x => `<div class="card alert ${x.level}"><div class="row"><span class="t grow">${esc(x.task)}</span><span class="s">${ago(x.at)}</span></div><div style="margin-top:4px">${esc(x.text)}</div></div>`).join('');
+}
+
+function viewUsage() {
+  const u = DATA.usage;
+  if (!u || !uw().length) return '<div class="empty">No usage data yet</div>';
+  const order = w => /fable/i.test(w.label) ? 1 : /weekly/i.test(w.label) ? 0 : 2;
+  const block = w => {
+    const left = 100 - (w.used || 0);
+    const title = /5-hour/.test(w.label) ? '5-hour limit' : /all models/i.test(w.label) ? 'This week · all models' : 'This week · ' + shortLabel(w.label);
+    return `<div class="card" style="display:flex;align-items:center;gap:20px">${ring(w.used, true)}<div>
+      <div class="t" style="font-size:17px">${esc(title)}</div>
+      <div style="font-size:15px;margin-top:2px"><b style="color:${ringColor(w.used)}">${left}% left</b></div>
+      ${w.resetsAt ? `<div class="s">Resets in ${resetIn(w.resetsAt)}</div>` : ''}</div></div>`;
+  };
+  return `<div class="hero" style="padding-top:8px"><div class="s">${esc(u.plan ? u.plan + ' plan' : 'Your plan')}</div><div class="big">${100 - usagePct()}% of your week left</div></div>` +
+    [...uw()].sort((x, y) => order(x) - order(y)).map(block).join('') +
+    `<div class="s" style="text-align:center;margin-top:6px">Updated ${ago(u.at)}</div>`;
+}
+
+function schedCard(s) {
+  const last = s.runs?.[0];
+  const st = !s.enabled ? chip('paused', '') : last ? chip(runStatus(last)) : chip('not run yet', '');
+  return `<details class="card"><summary>
+    <div class="row"><span class="t grow">${esc(s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, ''))}</span>${st}</div>
+    <div class="s" style="margin-top:2px">${esc(s.schedule)}</div>
+    ${s.next ? `<div class="s">Next ${dayhm(s.next)}</div>` : ''}
+    ${last?.needs ? `<div class="mini" style="color:var(--warn)">${esc(last.needs)}</div>` : ''}
+  </summary>
+  <div class="runs">${(s.runs || []).length ? s.runs.map(r => `<div class="r"><div class="row"><span class="grow s">${dayhm(r.at)}</span>${chip(runStatus(r))}</div>${r.summary ? `<div style="font-size:14px">${esc(r.summary)}</div>` : ''}</div>`).join('') : '<div class="s">No runs recorded</div>'}
+  ${s.missed?.length ? `<div class="s" style="margin-top:6px;color:var(--bad)">Missed: ${s.missed.map(dayhm).join(', ')}</div>` : ''}
+  </div></details>`;
+}
+
+function viewSched() {
+  const all = DATA.schedulers || [];
+  const projects = [...new Set(all.map(s => s.project))];
+  const f = schedFilter;
+  const list = all.filter(s => f === 'all' ? true : f === 'active' ? s.enabled : f === 'paused' ? !s.enabled : s.project === f);
+  return `<div class="filter">${['active', ...projects, 'paused', 'all'].map(x => `<button class="${x === f ? 'on' : ''}" data-f="${esc(x)}">${esc(x[0].toUpperCase() + x.slice(1))}</button>`).join('')}</div>` +
+    (list.length ? list.map(schedCard).join('') : '<div class="empty">None</div>');
+}
+
+function sectionHtml(s, si) {
+  let h = '';
+  if (s.title && s.short && s.title !== s.short) h += `<div class="s" style="margin:0 4px 10px">${esc(s.title)}</div>`;
+  if (s.kind === 'md') h += `<div class="card md">${md(s.body) || '<span class="s">Empty</span>'}</div>`;
+  else if (s.kind === 'table') {
+    const lim = s.limit || 999, rows = s.table.rows || [];
+    h += `<div class="card">${tableCards(s.table.head, rows, lim)}${rows.length > lim ? `<button class="more" data-more="${si}">Show all ${rows.length}</button>` : ''}</div>`;
+  } else if (s.kind === 'cards') {
+    h += (s.rows || []).map(r => {
+      const status = r.status || '';
+      const rest = Object.entries(r).filter(([k, v]) => ![s.titleKey, s.subKey, 'status'].includes(k) && v && v !== '-');
+      const short = status.split(/[;(]/)[0].trim();
+      return `<details class="card"><summary><div class="row"><span class="t grow">${esc(r[s.titleKey])}</span>${status ? chip(short.length > 24 ? short.slice(0, 22) + '…' : short) : ''}</div><div class="s" style="margin-top:2px">${inline(r[s.subKey] || '')}</div></summary>
+        ${rest.length || short !== status ? `<div class="runs">${short !== status ? `<div><span class="s">status:</span> ${inline(status)}</div>` : ''}${rest.map(([k, v]) => `<div><span class="s">${esc(k)}:</span> ${inline(v)}</div>`).join('')}</div>` : ''}</details>`;
+    }).join('') || '<div class="card s">Nothing here</div>';
+  }
+  return h;
+}
+
+function viewTab(t) {
+  const segs = ['Overview', ...(t.sections || []).map(s => s.short || s.title.split(/ ·| \(/)[0])];
+  const cur = Math.min(SEG[t.id] || 0, segs.length - 1);
+  let h = `<div class="seg">${segs.map((x, i) => `<button class="${i === cur ? 'on' : ''}" data-seg="${i}">${esc(x)}</button>`).join('')}</div>`;
+  if (cur === 0) {
+    h += `<div class="kpis">${(t.kpis || []).map(k => `<div class="kpi ${k.warn ? 'warn' : ''}"><div class="v">${esc(k.value)}</div><div class="l">${esc(k.label)}</div></div>`).join('')}</div>`;
+    const sc = active().filter(s => s.project === t.title);
+    if (sc.length) h += '<div class="lbl">Schedulers</div>' + sc.map(schedCard).join('');
+  } else h += sectionHtml(t.sections[cur - 1], cur - 1);
+  return h;
+}
+
+
+// ---------- Next 5 days ----------
+const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Ready', '#34d399', '✓'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], late: ['Not posted yet', '#fbbf24', '!']};
+function daySummary(slots) {
+  const c = k => slots.filter(x => x.state === k).length;
+  if (slots.every(x => x.state === 'posted')) return ['All posted', '#8592ab'];
+  if (c('missing') === slots.length) return ['Not made yet', '#fb7185'];
+  if (c('missing')) return [c('missing') + ' not made', '#fb7185'];
+  if (c('waiting') || c('late')) return [(c('waiting') + c('late')) + ' need you', '#fbbf24'];
+  return ['Good to go', '#34d399'];
+}
+function viewPlan() {
+  const P = DATA.plan5 || [];
+  if (!P.length) return '<div class="empty">No plan data yet</div>';
+  const pill = x => { const [lab, col, ic] = ST[x.state] || ST.missing; return `<div style="flex:1;min-width:0;background:${col}1f;border-radius:12px;padding:8px 6px;text-align:center">
+      <div style="font-weight:700;font-variant-numeric:tabular-nums">${esc(x.time)}</div>
+      <div style="color:${col};font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ic} ${esc(lab)}</div></div>`; };
+  const brand = (name, slots) => { const [sum, col] = daySummary(slots); return `<div style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${sum}</span></div><div class="row" style="gap:6px">${slots.map(pill).join('')}</div></div>`; };
+  const fmt = iso => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0,0,0,0); const diff = Math.round((d - t) / 86400000); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], {weekday:'long'}); };
+  const all = P.flatMap(d => [...d.reeldash, ...d.daybyte]);
+  const nMiss = all.filter(x => x.state === 'missing').length, nWait = all.filter(x => x.state === 'waiting' || x.state === 'late').length;
+  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 5 days</div><div class="big">${!nMiss && !nWait ? 'Everything is ready' : [nWait ? nWait + ' need your OK' : '', nMiss ? nMiss + ' not made' : ''].filter(Boolean).join(' · ')}</div></div>`;
+  h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
+      ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}</summary>
+      <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' · ' + esc(x.id) : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
+  h += `<div class="s" style="text-align:center;margin-top:4px">Tap a day to see each video</div>`;
+  return h;
+}
+
+// ---------- Social ----------
+const BRAND = {instagram: '#e1306c', youtube: '#ff3b30', reeldash: '#5cd0f5', daybyte: '#fbbf24'};
+const bigTile = (href, icon, color, title, sub) => `<a class="tile" href="#${href}"><div style="width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:${color}22;color:${color};flex:none">${svg(icon)}</div><div class="grow"><div class="lab" style="font-size:17px">${esc(title)}</div><div class="s">${esc(sub)}</div></div><span class="chev">›</span></a>`;
+function planLine() {
+  const all = (DATA.plan5 || []).flatMap(d => [...d.reeldash, ...d.daybyte]);
+  const m = all.filter(x => x.state === 'missing').length, w = all.filter(x => x.state === 'waiting' || x.state === 'late').length;
+  return !m && !w ? 'Everything is ready' : [w ? w + ' need your OK' : '', m ? m + ' not made' : ''].filter(Boolean).join(' · ');
+}
+function viewSocial(parts) {
+  const S = DATA.social || [];
+  if (!parts[1]) return '<div style="height:8px"></div>' + bigTile('plan', 'plan', '#34d399', 'Next 5 days', planLine()) + '<div class="lbl">Pages</div>' + S.map(p => bigTile('social/' + p.id, p.id, BRAND[p.id] || 'var(--accent)', p.title, p.sub || '')).join('');
+  const page = S.find(p => p.id === parts[1]); if (!page) return '<div class="empty">Not found</div>';
+  if (!parts[2]) return '<div style="height:8px"></div>' + page.platforms.map(pl => bigTile(`social/${page.id}/${pl.id}`, pl.id, BRAND[pl.id], pl.title, `${pl.handle} · ${pl.videos.length} posted`)).join('');
+  const pl = page.platforms.find(x => x.id === parts[2]); if (!pl) return '<div class="empty">Not found</div>';
+  const key = parts.join('/'), segs = ['Videos', 'Numbers', 'Upcoming'], cur = SEG[key] || 0;
+  let h = `<div class="s" style="margin:0 4px 12px">${esc(page.title)} · ${esc(pl.handle)}</div><div class="kpis" style="grid-template-columns:repeat(${pl.kpis.length},1fr)">${pl.kpis.map(k => `<div class="kpi"><div class="v">${esc(k.value)}</div><div class="l">${esc(k.label)}</div></div>`).join('')}</div>
+    <div class="seg" style="margin-top:14px">${segs.map((x, i) => `<button class="${i === cur ? 'on' : ''}" data-seg="${i}">${x}</button>`).join('')}</div>`;
+  if (cur === 0) h += pl.videos.length ? '<div class="card list">' + pl.videos.map(v => `<div class="li"><div class="grow"><div class="t">${esc(v.title)}</div><div class="s">${esc(v.when)}</div></div>${v.link ? `<a href="${esc(v.link)}" target="_blank" rel="noopener" class="chip info" style="text-decoration:none">Open</a>` : ''}</div>`).join('') + '</div>' : '<div class="empty">Nothing posted yet</div>';
+  if (cur === 1) {
+    const n = pl.numbers;
+    if (!n.rows.length) h += `<div class="empty">${esc(pl.numbersNote || 'No numbers yet')}</div>`;
+    else h += `<div class="s" style="margin:0 4px 10px">As of ${esc(n.asOf)}</div>` + n.rows.map(r => `<div class="card"><div class="t">${esc(r.title)}</div><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${r.stats.map(x => `<span class="chip ${x.k === 'views' ? 'info' : ''}">${esc(x.k)} ${esc(x.v)}</span>`).join('')}</div></div>`).join('');
+  }
+  if (cur === 2) h += pl.upcoming.length ? '<div class="card list">' + pl.upcoming.map(u => `<div class="li"><div class="grow"><div class="t">${esc(u.title)}</div><div class="s">${esc(u.id)} · ${esc(u.when)}</div></div>${chip((u.status || '').split(/[;(]/)[0].trim().slice(0, 18))}</div>`).join('') + '</div>' : '<div class="empty">Nothing waiting</div>';
+  return h;
+}
+
+const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Attention', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', plan: 'Next 5 days'};
+function render() {
+  if (!DATA) return;
+  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Attention', icon:'alerts'}, {id:'social', title:'Social', icon:'social'}];
+  const parts = TAB.split('/'), tab = null;
+  if (!PAGES[parts[0]]) TAB = 'home';
+  const alerts = (DATA.alerts || []).length;
+  const navOn = ['sched', 'usage'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
+  $('#nav').innerHTML = nav.map(t => `<a href="#${t.id}" class="${t.id === navOn ? 'on' : ''}">${svg(t.icon)}${esc(t.title)}${t.id === 'alerts' && alerts ? `<i>${alerts}</i>` : ''}</a>`).join('');
+  const sp = TAB.split('/'), pg = (DATA.social || []).find(p => p.id === sp[1]), pl = pg?.platforms.find(x => x.id === sp[2]);
+  $('#title').textContent = pl ? pl.title : pg ? pg.title : PAGES[sp[0]];
+  $('#back').hidden = !(['sched', 'usage', 'plan'].includes(TAB) || sp.length > 1);
+  const age = (Date.now() - D(DATA.generatedAt)) / 60000;
+  const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
+  $('#fresh').innerHTML = `<b style="background:${dot}"></b>${ago(DATA.generatedAt)}`;
+  const main = $('#main');
+  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : viewSocial(TAB.split('/'));
+  main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { schedFilter = b.dataset.f; render(); });
+  main.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { SEG[TAB] = +b.dataset.seg; render(); });
+  main.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { tab.sections[b.dataset.more].limit = 9999; render(); });
+}
+
+// ---------- biometric lock (WebAuthn passkey on this phone) ----------
+let PASS = null, hiddenAt = 0;
+const bioCfg = () => { try { return JSON.parse(localStorage.getItem('pulse-bio')); } catch { return null; } };
+const rnd = n => crypto.getRandomValues(new Uint8Array(n));
+const tob64 = a => btoa(String.fromCharCode(...new Uint8Array(a)));
+async function bioAvailable() {
+  return !!(window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable());
+}
+async function prfKey(bytes) { return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']); }
+async function bioGet(cfg) {
+  const opts = {publicKey: {challenge: rnd(32), allowCredentials: [{type: 'public-key', id: b64(cfg.id)}], userVerification: 'required', timeout: 60000}};
+  if (cfg.mode === 'prf') opts.publicKey.extensions = {prf: {eval: {first: b64(cfg.salt)}}};
+  const a = await navigator.credentials.get(opts);
+  return a.getClientExtensionResults()?.prf?.results?.first;
+}
+async function bioEnable() {
+  if (!PASS) return;
+  const salt = rnd(32);
+  const cred = await navigator.credentials.create({publicKey: {
+    rp: {name: 'Pulse'}, user: {id: rnd(16), name: 'pulse', displayName: 'Pulse dashboard'},
+    challenge: rnd(32), pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -257}],
+    authenticatorSelection: {authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred'},
+    timeout: 60000, extensions: {prf: {eval: {first: salt}}}}});
+  const cfg = {id: tob64(cred.rawId), salt: tob64(salt), mode: 'gate'};
+  let out = cred.getClientExtensionResults()?.prf;
+  let secret = out?.results?.first;
+  if (out?.enabled && !secret) { cfg.mode = 'prf'; try { secret = await bioGet(cfg); } catch { secret = null; } }
+  if (secret) {
+    // strong mode: passphrase is stored only encrypted with a key that needs your face/finger
+    const iv = rnd(12);
+    const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, await prfKey(secret), new TextEncoder().encode(PASS));
+    Object.assign(cfg, {mode: 'prf', iv: tob64(iv), ct: tob64(ct)});
+    localStorage.removeItem('pulse-pass');
+  } else cfg.mode = 'gate';
+  localStorage.setItem('pulse-bio', JSON.stringify(cfg));
+  return cfg.mode;
+}
+async function bioUnlock() {
+  const cfg = bioCfg(); if (!cfg) return start();
+  $('#lockerr').textContent = '';
+  try {
+    const secret = await bioGet(cfg);
+    if (cfg.mode === 'prf') {
+      if (!secret) throw new Error('no key');
+      const pt = await crypto.subtle.decrypt({name: 'AES-GCM', iv: b64(cfg.iv)}, await prfKey(secret), b64(cfg.ct));
+      PASS = new TextDecoder().decode(pt);
+    } else PASS = localStorage.getItem('pulse-pass');
+    if (!PASS) throw new Error('no pass');
+    $('#lock').hidden = true; load(true);
+  } catch (e) { $('#lockerr').textContent = 'Not unlocked. Try again, or use the passphrase.'; }
+}
+function showLock(mode) {
+  $('#lock').hidden = false;
+  $('#pwbox').hidden = mode !== 'pw'; $('#biobox').hidden = mode !== 'bio';
+  if (mode === 'bio') { $('#main').innerHTML = ''; DATA = null; }
+}
+function bioOff() { localStorage.removeItem('pulse-bio'); if (PASS) localStorage.setItem('pulse-pass', PASS); }
+function start() {
+  if (bioCfg()) { PASS = null; showLock('bio'); return; }
+  PASS = localStorage.getItem('pulse-pass');
+  if (!PASS) { showLock('pw'); return; }
+  load();
+}
+async function openSheet() {
+  const on = !!bioCfg(), avail = await bioAvailable();
+  $('#sheetbody').innerHTML = `
+    <div class="s" style="margin-top:8px">Face ID / fingerprint lock: <b style="color:var(--text)">${on ? 'On' + (bioCfg().mode === 'prf' ? ' (passphrase sealed by biometrics)' : '') : 'Off'}</b></div>
+    ${on ? '<button class="btn" id="s-lock">🔒 Lock now</button><button class="btn" id="s-off">Turn off Face ID / fingerprint lock</button>'
+         : avail ? '<button class="btn" id="s-on" style="background:var(--accent);color:#04121c;font-weight:700">Turn on Face ID / fingerprint lock</button>'
+                 : '<div class="s" style="margin-top:8px">This browser has no Face ID / fingerprint support. Open Pulse from your home screen on the phone.</div>'}
+    <div class="s" style="margin-top:8px">Locks again when you leave the app for more than 1 minute.</div>
+    <button class="btn" id="s-forget" style="color:var(--bad)">Forget passphrase on this phone</button>`;
+  $('#sheet').hidden = false;
+  const on_ = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+  on_('s-on', async () => { try { const m = await bioEnable(); $('#sheet').hidden = true; toast(m === 'prf' ? 'Lock on: passphrase sealed by Face ID / fingerprint' : 'Lock on'); } catch (e) { toast('Not turned on: ' + (e.name === 'NotAllowedError' ? 'cancelled' : e.message)); } });
+  on_('s-off', () => { bioOff(); $('#sheet').hidden = true; toast('Lock off'); });
+  on_('s-lock', () => { $('#sheet').hidden = true; start(); });
+  on_('s-forget', () => { if (confirm('Forget the passphrase and lock on this phone?')) { localStorage.removeItem('pulse-pass'); localStorage.removeItem('pulse-bio'); localStorage.removeItem('pulse-cache'); PASS = null; DATA = null; $('#sheet').hidden = true; $('#main').innerHTML = ''; showLock('pw'); } });
+}
+function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:90px;z-index:9;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center'; document.body.appendChild(d); setTimeout(() => d.remove(), 3000); }
+
+// ---------- load ----------
+async function load(force) {
+  if (!PASS) return;
+  $('#refresh').style.opacity = .4;
+  try {
+    const r = await fetch('data.enc.json?t=' + Date.now(), {cache:'no-store'});
+    const enc = await r.json();
+    if (enc.appVersion && enc.appVersion > APP_VERSION) location.reload();
+    const next = await decrypt(enc, PASS);
+    const changed = !DATA || next.generatedAt !== DATA.generatedAt || force;
+    DATA = next;
+    localStorage.setItem('pulse-cache', JSON.stringify(enc));
+    $('#lock').hidden = true; if (changed) render();
+    if (!bioCfg() && !localStorage.getItem('pulse-bio-asked') && await bioAvailable()) {
+      localStorage.setItem('pulse-bio-asked', '1'); openSheet();
+    }
+  } catch (e) {
+    if (e.name === 'OperationError') { localStorage.removeItem('pulse-pass'); localStorage.removeItem('pulse-bio'); PASS = null; $('#lockerr').textContent = 'Wrong passphrase'; showLock('pw'); }
+    else {
+      const c = localStorage.getItem('pulse-cache');
+      if (c && !DATA) { try { DATA = await decrypt(JSON.parse(c), PASS); render(); } catch {} }
+      $('#fresh').innerHTML += ' · offline';
+    }
+  }
+  $('#refresh').style.opacity = 1;
+}
+$('#unlock').onclick = () => {
+  const v = $('#pass').value.trim(); if (!v) return;
+  PASS = v; $('#pass').value = '';
+  if (!bioCfg()) localStorage.setItem('pulse-pass', v);
+  $('#lockerr').textContent = ''; load(true);
+};
+$('#pass').onkeydown = e => { if (e.key === 'Enter') $('#unlock').click(); };
+$('#biounlock').onclick = bioUnlock;
+$('#usepw').onclick = () => showLock('pw');
+$('#refresh').onclick = () => load(true);
+$('#lockbtn').onclick = openSheet;
+$('#back').onclick = () => { const p = TAB.split('/'); location.hash = TAB === 'plan' ? 'social' : p.length > 1 ? p.slice(0, -1).join('/') : 'home'; };
+$('#sheetx').onclick = () => $('#sheet').hidden = true;
+addEventListener('hashchange', () => { TAB = location.hash.slice(1) || 'home'; render(); scrollTo(0, 0); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (bioCfg() && hiddenAt && Date.now() - hiddenAt > 60000) { start(); return; }
+  load();
+});
+setInterval(() => { if (!document.hidden) load(); }, 120000);
+setInterval(() => { if (!document.hidden && DATA) { const a = (Date.now() - D(DATA.generatedAt)) / 60000; $("#fresh").innerHTML = `<b style="background:${a < 75 ? "var(--ok)" : a < 240 ? "var(--warn)" : "var(--bad)"}"></b>${ago(DATA.generatedAt)}`; } }, 60000);
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+start();
+</script>
+</body>
+</html>
