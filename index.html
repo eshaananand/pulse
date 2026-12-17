@@ -98,6 +98,7 @@ a{color:var(--accent)}
 #sheet[hidden]{display:none}
 .sheetin{background:var(--card);border-radius:24px 24px 0 0;padding:20px 20px calc(env(safe-area-inset-bottom) + 20px);width:100%;max-width:640px;margin:0 auto}
 .sheetin .btn{display:block;width:100%;text-align:left;margin-top:10px;padding:14px}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
 .empty{color:var(--mute);text-align:center;padding:40px 10px}
 .filter{display:flex;gap:6px;overflow-x:auto;margin:4px -20px 14px;padding:0 20px;scrollbar-width:none}
 .filter button{font-size:13.5px;font-weight:600;padding:8px 14px;white-space:nowrap;background:var(--card);color:var(--mute);border-radius:20px}
@@ -128,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 8;
+const APP_VERSION = 10;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -310,13 +311,66 @@ function schedCard(s) {
   </div></details>`;
 }
 
+function schedState(s) {
+  const last = s.runs?.[0];
+  if (last?.status === 'running') return 'running';
+  if (s.oneTime) return s.enabled ? 'active' : (last || s.lastRun ? 'finished' : 'skipped');
+  return s.enabled ? 'active' : 'paused';
+}
+const SS = {
+  running: ['Running now', '#a78bfa'], active: ['Active', '#34d399'], paused: ['Paused', '#8592ab'],
+  finished: ['Finished', '#5cd0f5'], skipped: ['Didn’t run', '#8592ab']
+};
+function lastResult(r) {
+  if (!r) return ['Not run yet', '#8592ab'];
+  if (r.status === 'running') return ['Working…', '#a78bfa'];
+  if (/fail/.test(r.status)) return ['✕ Failed', '#fb7185'];
+  if (/block|needs|stopped/.test(r.status) || r.needs) return ['! Needs you', '#fbbf24'];
+  return ['✓ Done', '#34d399'];
+}
+function dayWord(iso) {
+  const d = D(iso), t = new Date(); t.setHours(0,0,0,0);
+  const diff = Math.round((new Date(d).setHours(0,0,0,0) - t) / 86400000);
+  return diff === 0 ? ago(iso) : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], {weekday:'short', day:'numeric'});
+}
+function schedRow(s) {
+  const st = schedState(s), [stLab, stCol] = SS[st], last = s.runs?.[0], [res, resCol] = lastResult(last);
+  const name = s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, '');
+  const times = s.oneTime ? 'Once · ' + (s.schedule.split('·')[1] || '').trim() : s.schedule.replace(' · every day', ' · daily');
+  const right = st === 'running' ? `<div style="color:${stCol};font-weight:700">now</div>`
+    : s.next && (st === 'active') ? `<div style="font-weight:700;font-size:17px;font-variant-numeric:tabular-nums">${hm(s.next)}</div><div class="s">${dayWord(s.next)}</div>`
+    : st === 'skipped' ? `<div class="s">Didn’t run</div>`
+    : `<div class="s">${st === 'paused' ? 'last ran<br>' : ''}${s.lastRun || last ? dayhm(last?.at || s.lastRun).replace('Today ', '') : 'never'}</div>`;
+  return `<details class="card" style="padding:14px 16px;margin-bottom:8px;${st === 'running' ? 'box-shadow:0 0 0 1.5px #a78bfa66' : ''}"><summary>
+    <div class="row" style="align-items:flex-start;gap:12px">
+      <span style="width:10px;height:10px;border-radius:50%;background:${stCol};margin-top:6px;flex:none;${st === 'running' ? 'animation:pulse 1.2s infinite' : ''}"></span>
+      <div class="grow">
+        <div class="t" style="line-height:1.3">${esc(name)}</div>
+        <div class="s">${esc(s.project)} · ${esc(times)}</div>
+        ${st !== 'paused' && st !== 'skipped' ? `<div style="font-size:12.5px;font-weight:600;color:${resCol};margin-top:3px">${res}${last && last.status !== 'running' ? ` <span class="s" style="font-weight:400">· ${ago(last.at)}</span>` : ''}</div>` : ''}
+      </div>
+      <div style="text-align:right;flex:none">${right}</div>
+    </div>
+    ${last?.needs && st !== 'paused' ? `<div class="mini" style="color:#fbbf24;font-size:13px">${esc(last.needs)}</div>` : ''}
+  </summary>
+  <div class="runs">${(s.runs || []).length ? s.runs.map(r => { const [l, c] = lastResult(r); return `<div class="r"><div class="row"><span class="grow s">${dayhm(r.at)}</span><span style="font-size:12px;font-weight:600;color:${c}">${l}</span></div>${r.summary ? `<div style="font-size:13.5px">${esc(r.summary)}</div>` : ''}</div>`; }).join('') : '<div class="s">No runs yet</div>'}
+  ${s.missed?.length ? `<div class="s" style="margin-top:6px;color:#fb7185">Missed: ${s.missed.map(dayhm).join(', ')}</div>` : ''}</div></details>`;
+}
 function viewSched() {
   const all = DATA.schedulers || [];
-  const projects = [...new Set(all.map(s => s.project))];
-  const f = schedFilter;
-  const list = all.filter(s => f === 'all' ? true : f === 'active' ? s.enabled : f === 'paused' ? !s.enabled : s.project === f);
-  return `<div class="filter">${['active', ...projects, 'paused', 'all'].map(x => `<button class="${x === f ? 'on' : ''}" data-f="${esc(x)}">${esc(x[0].toUpperCase() + x.slice(1))}</button>`).join('')}</div>` +
-    (list.length ? list.map(schedCard).join('') : '<div class="empty">None</div>');
+  const groups = {running: [], active: [], paused: [], finished: []};
+  all.forEach(s => { const st = schedState(s); (groups[st === 'skipped' ? 'finished' : st]).push(s); });
+  groups.active.sort((a, b) => (D(a.next) || 9e15) - (D(b.next) || 9e15));
+  const count = (k, lab) => `<div style="flex:1;text-align:center;background:var(--card);border-radius:16px;padding:10px 4px"><div style="font-size:22px;font-weight:700;color:${groups[k].length ? SS[k][1] : 'var(--mute)'}">${groups[k].length}</div><div class="s" style="font-size:11.5px">${lab}</div></div>`;
+  let h = `<div class="row" style="gap:8px;margin:4px 0 6px">${count('running', 'Running')}${count('active', 'Active')}${count('paused', 'Paused')}${count('finished', 'Finished')}</div>`;
+  const sec = (k, title, note) => groups[k].length ? `<div class="lbl">${title}${note ? ` <span style="text-transform:none;letter-spacing:0;font-weight:400">· ${note}</span>` : ''}</div>` + groups[k].map(schedRow).join('') : '';
+  h += sec('running', 'Running now', '');
+  h += sec('active', 'Active', 'runs on its own, soonest first');
+  if (!groups.running.length && !groups.active.length) h += '<div class="empty">No active schedulers</div>';
+  h += sec('paused', 'Paused', 'switched off, won’t run');
+  h += sec('finished', 'Finished', 'one-time, already done');
+  h += '<div class="s" style="text-align:center;margin-top:6px">Tap any scheduler to see its past runs</div>';
+  return h;
 }
 
 function sectionHtml(s, si) {
