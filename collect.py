@@ -190,6 +190,34 @@ def collect_schedulers():
     return out
 
 
+
+def calendar7(scheds_raw):
+    """Every scheduled run from today 00:00 for 7 days: [{at, id}]."""
+    now = dt.datetime.now().astimezone()
+    start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    end = start + dt.timedelta(days=7)
+    out = []
+    for s in scheds_raw:
+        if not s["enabled"]:
+            continue
+        if s["cron"]:
+            for t in cron_times(s["cron"], start, end):
+                if s.get("createdAt") and t < parse_iso(s["createdAt"]):
+                    continue
+                out.append({"at": t.isoformat(), "id": s["id"]})
+        elif s["next"]:
+            t = parse_iso(s["next"]).astimezone()
+            if start <= t < end:
+                out.append({"at": t.isoformat(), "id": s["id"]})
+    # one-time tasks that already fired today still belong on today's calendar
+    for s in scheds_raw:
+        if s["oneTime"] and not s["enabled"] and s["runs"]:
+            t = parse_iso(s["runs"][0]["at"]).astimezone()
+            if start <= t < end:
+                out.append({"at": t.isoformat(), "id": s["id"]})
+    return sorted(out, key=lambda x: x["at"])
+
+
 def collect_usage():
     """Live limits from usage.json (written by the pulse-refresh task from the Claude app),
     else the app's older plan-usage-history.json (5-hour and weekly only)."""
@@ -582,7 +610,7 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(),
+    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs}
 
 

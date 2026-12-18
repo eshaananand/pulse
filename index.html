@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 10;
+const APP_VERSION = 11;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -356,13 +356,55 @@ function schedRow(s) {
   <div class="runs">${(s.runs || []).length ? s.runs.map(r => { const [l, c] = lastResult(r); return `<div class="r"><div class="row"><span class="grow s">${dayhm(r.at)}</span><span style="font-size:12px;font-weight:600;color:${c}">${l}</span></div>${r.summary ? `<div style="font-size:13.5px">${esc(r.summary)}</div>` : ''}</div>`; }).join('') : '<div class="s">No runs yet</div>'}
   ${s.missed?.length ? `<div class="s" style="margin-top:6px;color:#fb7185">Missed: ${s.missed.map(dayhm).join(', ')}</div>` : ''}</div></details>`;
 }
+
+// ---------- Scheduler calendar ----------
+let SCHED_VIEW = localStorage.getItem('pulse-sched-view') || 'list', CAL_DAY = 0;
+const PCOL = {ReelDash: '#5cd0f5', DayByte: '#fbbf24', Pulse: '#8592ab', Other: '#a78bfa'};
+function runFor(s, due) {
+  return (s.runs || []).find(r => { const a = D(r.at); return a >= new Date(+due - 10*60000) && a <= new Date(+due + 3*3600000); });
+}
+function viewCalendar() {
+  const byId = Object.fromEntries((DATA.schedulers || []).map(s => [s.id, s]));
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  const days = [...Array(7)].map((_, i) => new Date(+t0 + i*86400000));
+  const ev = (DATA.calendar || []).map(e => ({...e, d: D(e.at), s: byId[e.id]})).filter(e => e.s);
+  const count = i => ev.filter(e => e.d.toDateString() === days[i].toDateString()).length;
+  let h = `<div class="seg" style="gap:8px">${days.map((d, i) => `<button class="${i === CAL_DAY ? 'on' : ''}" data-day="${i}" style="display:flex;flex-direction:column;align-items:center;min-width:52px;padding:8px 10px;border-radius:16px">
+      <span style="font-size:11px;font-weight:600;opacity:.75">${i === 0 ? 'Today' : d.toLocaleDateString([], {weekday:'short'})}</span>
+      <span style="font-size:19px;font-weight:700">${d.getDate()}</span>
+      <span style="font-size:10.5px;opacity:.7">${count(i)} runs</span></button>`).join('')}</div>`;
+  const day = days[CAL_DAY], items = ev.filter(e => e.d.toDateString() === day.toDateString());
+  if (!items.length) return h + '<div class="empty">Nothing scheduled this day</div>';
+  const now = new Date(); let nowShown = CAL_DAY !== 0;
+  h += '<div class="card" style="padding:6px 16px">';
+  items.forEach(e => {
+    if (!nowShown && e.d > now) { nowShown = true; h += `<div class="row" style="gap:8px;margin:2px 0"><span style="color:#fb7185;font-size:11px;font-weight:700;width:48px">${hm(now.toISOString())}</span><span style="flex:1;height:2px;background:#fb7185;border-radius:2px"></span><span style="color:#fb7185;font-size:11px;font-weight:700">now</span></div>`; }
+    const s = e.s, col = PCOL[s.project] || PCOL.Other, past = e.d < now;
+    const run = past ? runFor(s, e.d) : null;
+    let stat = '';
+    if (run) { const [l, c] = lastResult(run); stat = `<span style="font-size:12px;font-weight:600;color:${c}">${l}</span>`; }
+    else if (past && +now - e.d > 30*60000) stat = `<span style="font-size:12px;font-weight:600;color:#fb7185">Missed</span>`;
+    else if (past) stat = `<span style="font-size:12px;font-weight:600;color:#a78bfa">Due now</span>`;
+    h += `<div class="row" style="gap:12px;padding:11px 0;border-bottom:1px solid var(--line);${past && run && !/Needs|Failed/.test(stat) ? 'opacity:.55' : ''}">
+      <span style="width:48px;font-weight:700;font-variant-numeric:tabular-nums">${hm(e.at)}</span>
+      <span style="width:4px;align-self:stretch;border-radius:3px;background:${col}"></span>
+      <div class="grow"><div style="font-weight:600;line-height:1.3">${esc(s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, ''))}</div><div class="s">${esc(s.project)}${s.oneTime ? ' · once' : ''}</div></div>${stat}</div>`;
+  });
+  if (!nowShown) h += `<div class="row" style="gap:8px;margin:6px 0"><span style="flex:1;height:2px;background:#fb7185;border-radius:2px"></span><span style="color:#fb7185;font-size:11px;font-weight:700">now · day done</span></div>`;
+  h += '</div>';
+  h += `<div class="row" style="justify-content:center;gap:14px;margin-top:4px">${Object.entries(PCOL).filter(([k]) => ev.some(e => e.s.project === k)).map(([k, c]) => `<span class="s"><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${c};margin-right:5px"></span>${k}</span>`).join('')}</div>`;
+  return h;
+}
+
 function viewSched() {
+  const tog = `<div class="row" style="background:var(--card);border-radius:14px;padding:4px;margin:4px 0 12px">${[['list', 'List'], ['cal', 'Calendar']].map(([k, l]) => `<button data-view="${k}" style="flex:1;padding:8px;border-radius:11px;font-weight:600;font-size:14px;${SCHED_VIEW === k ? 'background:var(--text);color:var(--bg)' : 'background:transparent;color:var(--mute)'}">${l}</button>`).join('')}</div>`;
+  if (SCHED_VIEW === 'cal') return tog + viewCalendar();
   const all = DATA.schedulers || [];
   const groups = {running: [], active: [], paused: [], finished: []};
   all.forEach(s => { const st = schedState(s); (groups[st === 'skipped' ? 'finished' : st]).push(s); });
   groups.active.sort((a, b) => (D(a.next) || 9e15) - (D(b.next) || 9e15));
   const count = (k, lab) => `<div style="flex:1;text-align:center;background:var(--card);border-radius:16px;padding:10px 4px"><div style="font-size:22px;font-weight:700;color:${groups[k].length ? SS[k][1] : 'var(--mute)'}">${groups[k].length}</div><div class="s" style="font-size:11.5px">${lab}</div></div>`;
-  let h = `<div class="row" style="gap:8px;margin:4px 0 6px">${count('running', 'Running')}${count('active', 'Active')}${count('paused', 'Paused')}${count('finished', 'Finished')}</div>`;
+  let h = tog + `<div class="row" style="gap:8px;margin:4px 0 6px">${count('running', 'Running')}${count('active', 'Active')}${count('paused', 'Paused')}${count('finished', 'Finished')}</div>`;
   const sec = (k, title, note) => groups[k].length ? `<div class="lbl">${title}${note ? ` <span style="text-transform:none;letter-spacing:0;font-weight:400">· ${note}</span>` : ''}</div>` + groups[k].map(schedRow).join('') : '';
   h += sec('running', 'Running now', '');
   h += sec('active', 'Active', 'runs on its own, soonest first');
@@ -477,6 +519,8 @@ function render() {
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>${ago(DATA.generatedAt)}`;
   const main = $('#main');
   main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : viewSocial(TAB.split('/'));
+  main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SCHED_VIEW = b.dataset.view; localStorage.setItem('pulse-sched-view', SCHED_VIEW); render(); });
+  main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { CAL_DAY = +b.dataset.day; render(); });
   main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { schedFilter = b.dataset.f; render(); });
   main.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { SEG[TAB] = +b.dataset.seg; render(); });
   main.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { tab.sections[b.dataset.more].limit = 9999; render(); });
