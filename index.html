@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 12;
+const APP_VERSION = 13;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -520,7 +520,7 @@ function render() {
   $('#back').hidden = !(['sched', 'usage', 'plan'].includes(TAB) || sp.length > 1);
   const age = (Date.now() - D(DATA.generatedAt)) / 60000;
   const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
-  $('#fresh').innerHTML = `<b style="background:${dot}"></b>${ago(DATA.generatedAt)}`;
+  $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
   main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : viewSocial(TAB.split('/'));
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SCHED_VIEW = b.dataset.view; localStorage.setItem('pulse-sched-view', SCHED_VIEW); render(); });
@@ -609,7 +609,7 @@ async function openSheet() {
   on_('s-lock', () => { $('#sheet').hidden = true; start(); });
   on_('s-forget', () => { if (confirm('Forget the passphrase and lock on this phone?')) { localStorage.removeItem('pulse-pass'); localStorage.removeItem('pulse-bio'); localStorage.removeItem('pulse-cache'); PASS = null; DATA = null; $('#sheet').hidden = true; $('#main').innerHTML = ''; showLock('pw'); } });
 }
-function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:90px;z-index:9;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center'; document.body.appendChild(d); setTimeout(() => d.remove(), 3000); }
+function toast(t) { const d = document.createElement('div'); d.textContent = t; d.style.cssText = 'position:fixed;left:16px;right:16px;bottom:90px;z-index:9;background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center'; document.body.appendChild(d); setTimeout(() => d.remove(), 4500); }
 
 // ---------- load ----------
 async function load(force) {
@@ -646,7 +646,14 @@ $('#unlock').onclick = () => {
 $('#pass').onkeydown = e => { if (e.key === 'Enter') $('#unlock').click(); };
 $('#biounlock').onclick = bioUnlock;
 $('#usepw').onclick = () => showLock('pw');
-$('#refresh').onclick = () => load(true);
+$('#refresh').onclick = async () => {
+  const before = DATA?.generatedAt;
+  await load(true);
+  if (!DATA) return;
+  const nxt = (DATA.schedulers || []).filter(s => s.enabled && s.next).sort((a, b) => D(a.next) - D(b.next))[0];
+  const when = nxt ? `${hm(nxt.next)}${D(nxt.next).toDateString() === new Date().toDateString() ? '' : ' ' + D(nxt.next).toLocaleDateString([], {weekday:'short'})}` : 'the next run';
+  toast(DATA.generatedAt !== before ? 'New data loaded ✓' : `Up to date. Your Mac last updated it ${ago(DATA.generatedAt)}; next update after the ${when} run.`);
+};
 $('#lockbtn').onclick = openSheet;
 $('#back').onclick = () => { const p = TAB.split('/'); location.hash = TAB === 'plan' ? 'social' : p.length > 1 ? p.slice(0, -1).join('/') : 'home'; };
 $('#sheetx').onclick = () => $('#sheet').hidden = true;
@@ -657,7 +664,7 @@ document.addEventListener('visibilitychange', () => {
   load();
 });
 setInterval(() => { if (!document.hidden) load(); }, 120000);
-setInterval(() => { if (!document.hidden && DATA) { const a = (Date.now() - D(DATA.generatedAt)) / 60000; $("#fresh").innerHTML = `<b style="background:${a < 75 ? "var(--ok)" : a < 240 ? "var(--warn)" : "var(--bad)"}"></b>${ago(DATA.generatedAt)}`; } }, 60000);
+setInterval(() => { if (!document.hidden && DATA) { const a = (Date.now() - D(DATA.generatedAt)) / 60000; $("#fresh").innerHTML = `<b style="background:${a < 75 ? "var(--ok)" : a < 240 ? "var(--warn)" : "var(--bad)"}"></b>Updated ${ago(DATA.generatedAt)}`; } }, 60000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
 start();
 </script>
