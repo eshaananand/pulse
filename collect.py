@@ -382,7 +382,43 @@ def tab_daybyte():
 
 TABS = []  # old project tabs replaced by SOCIAL
 
+DAYBYTE_START = dt.date(2026, 12, 15)  # DayByte day N goes out on 15 Dec + N
+
+
+def dlabel(d):
+    """'Sun 20 Dec' from a date or 'YYYY-MM-DD'."""
+    if isinstance(d, str):
+        try:
+            d = dt.date.fromisoformat(d[:10])
+        except ValueError:
+            return d
+    return d.strftime("%a %-d %b")
+
 # ---------- Social: page -> platform -> videos / numbers / upcoming ----------
+
+def parse_queue(queue_md):
+    """Queue rows as dicts; tolerates stray '|' inside the topic text."""
+    head = None
+    for t in md_tables(queue_md):
+        if t["head"] and t["head"][0].lower() == "id":
+            head = t["head"]; break
+    rows = []
+    if not head:
+        return rows
+    n = len(head)
+    for line in queue_md.splitlines():
+        if not line.strip().startswith("|") or re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
+            continue
+        c = [x.strip() for x in line.strip().strip("|").split("|")]
+        if len(c) < n or c[0].lower() == "id" or not re.match(r"^day\d", c[0]):
+            continue
+        if len(c) > n:  # fold the extras back into the topic column (index 2)
+            extra = len(c) - n
+            c = c[:2] + [" | ".join(c[2:3 + extra])] + c[3 + extra:]
+        rows.append(dict(zip(head, c)))
+    return rows
+
+
 def has_num(x):
     return bool(re.search(r"\d", x or "")) and " / " not in (x or "") and "not available" not in (x or "")
 
@@ -420,16 +456,7 @@ def reeldash_social():
         if tbl:
             logs["youtube" if title and "youtube" in title.lower() else "instagram"] = tbl[0]
     queue_md = read(os.path.join(IG, "content/QUEUE.md"))
-    head, qrows = None, []
-    for t in md_tables(queue_md):
-        if t["head"] and t["head"][0].lower() == "id":
-            head = t["head"]; break
-    if head:
-        for line in queue_md.splitlines():
-            if line.strip().startswith("|") and not re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
-                c = [x.strip() for x in line.strip().strip("|").split("|")]
-                if len(c) == len(head) and c[0].lower() != "id":
-                    qrows.append(dict(zip(head, c)))
+    qrows = parse_queue(queue_md)
     stats_md = read(os.path.join(IG, "reviews/STATS-LOG.md"))
     plats = []
     for pid, name in (("instagram", "Instagram"), ("youtube", "YouTube")):
@@ -442,10 +469,11 @@ def reeldash_social():
             m = re.search(r'Title "([^"]+)"', notes)
             f = re.search(r"\(([^)]+)\)", row.get("file", ""))
             vids.append({"title": m.group(1) if m else (f.group(1) if f else row.get("file", "")),
-                         "when": (row.get("date", "")[:10] + " " + row.get("time (ist)", row.get("time", ""))).strip(),
+                         "when": (dlabel(row.get("date", "")[:10]) + ", " + re.sub(r"\s*\(.*?\)", "", row.get("time (ist)", row.get("time", ""))).strip()
+                                  + (f" ({fid.group(0)})" if (fid := re.search(r"day\d+-\d+b?", row.get("file", ""))) else "")),
                          "link": (re.search(r"https?://\S+", row.get("link", "")) or [None])[0] if row.get("link") else None,
                          "note": notes[:160]})
-        up = [{"id": r["id"], "when": r.get("slot", ""), "title": r.get("topic / format", ""), "status": r.get("status", "")}
+        up = [{"id": r["id"], "when": dlabel(r.get("slot", "")[:10]) + (", " + r.get("slot", "")[11:16] if re.match(r"\d{4}-\d\d-\d\d \d", r.get("slot", "")) else ""), "title": r.get("topic / format", ""), "status": r.get("status", "")}
               for r in qrows if "to post" in r.get(name, "").lower()]
         nums = latest_numbers(stats_md, name)
         total_views = 0
@@ -476,6 +504,10 @@ def daybyte_social():
         text = read(os.path.join(d, "TEXT.md"))
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
         pm = re.search(r"## POSTED\s+(\S+)(.*)", text, re.S)
+        go_live = DAYBYTE_START + dt.timedelta(days=n)
+        if not pm and re.search(r"## SCHEDULED", text) and go_live <= dt.date.today():
+            pm = re.search(r"## (SCHEDULED)\s+\S+(.*)", text, re.S)
+            pm = type("M", (), {"group": lambda self, i, _m=pm, _d=go_live.isoformat(): _d if i == 1 else _m.group(2)})()
         if not pm:
             continue
         done = max(done, n)
@@ -483,13 +515,13 @@ def daybyte_social():
         ytline = next((l for l in block.splitlines() if "youtube" in l.lower()), "")
         links = re.findall(r"https?://\S+?(?=[\s,]|$)", ytline)
         for i, t in enumerate(titles):
-            yt.append({"title": t, "when": f"Day {n:02d} · {pm.group(1)}", "link": links[i] if i < len(links) else None, "note": ""})
-            ig.append({"title": t, "when": f"Day {n:02d} · {pm.group(1)}", "link": None, "note": ""})
+            yt.append({"title": t, "when": f"{dlabel(pm.group(1))} (Day {n})", "link": links[i] if i < len(links) else None, "note": ""})
+            ig.append({"title": t, "when": f"{dlabel(pm.group(1))} (Day {n})", "link": None, "note": ""})
     up = []
     for k in sorted(planned):
         if k > done and len(up) < 6:
             for i, t in enumerate(planned[k]):
-                up.append({"id": f"Day {k:02d} {'AB'[i]}", "when": "12:00" if i == 0 else "18:00", "title": t, "status": "planned"})
+                up.append({"id": f"Day {k} {'AB'[i]}", "when": dlabel(DAYBYTE_START + dt.timedelta(days=k)) + (", 12:00" if i == 0 else ", 18:00"), "title": t, "status": "planned"})
     report = read(os.path.join(TECH, "content/REPORT.md"))
     plats = []
     for pid, name, handle, vids in (("instagram", "Instagram", "@daybytetech", ig), ("youtube", "YouTube", "@daybyte", yt)):
@@ -522,16 +554,7 @@ def plan5():
     days = [(now + dt.timedelta(days=i)).date() for i in range(5)]
     # ReelDash: 10:00, 15:00, 19:00 from QUEUE.md
     queue_md = read(os.path.join(IG, "content/QUEUE.md"))
-    head, rows = None, []
-    for t in md_tables(queue_md):
-        if t["head"] and t["head"][0].lower() == "id":
-            head = t["head"]; break
-    if head:
-        for line in queue_md.splitlines():
-            if line.strip().startswith("|") and not re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
-                c = [x.strip() for x in line.strip().strip("|").split("|")]
-                if len(c) == len(head) and c[0].lower() != "id":
-                    rows.append(dict(zip(head, c)))
+    rows = parse_queue(queue_md)
     # DayByte: day N goes out on 15 Dec + N at 12:00 and 18:00
     db_start = dt.date(2026, 12, 15)
     plan = read(os.path.join(TECH, "MONTH-01.txt"))
@@ -560,7 +583,7 @@ def plan5():
         text = read(os.path.join(folder, "TEXT.md"))
         vids = glob.glob(os.path.join(TECH, "videos", f"day{n:02d}", "*.mp4"))
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text) or planned.get(n, [])
-        if "## POSTED" in text:
+        if "## POSTED" in text or ("SCHEDULED" in text and d < dt.date.today()):
             state = "posted"
         elif re.search(r"SCHEDULED", text):
             state = "ready"
@@ -569,7 +592,7 @@ def plan5():
         else:
             state = "missing"
         for i, hhmm in enumerate(("12:00", "18:00")):
-            entry["daybyte"].append({"time": hhmm, "id": f"Day {n:02d} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": state})
+            entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": state})
         out.append(entry)
     return out
 
@@ -610,7 +633,7 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds),
+    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs}
 
 

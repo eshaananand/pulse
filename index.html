@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 11;
+const APP_VERSION = 12;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -271,7 +271,7 @@ function viewToday() {
   if (!items.length) return '<div class="empty">Nothing scheduled today</div>';
   const now = Date.now();
   return `<div class="hero" style="padding-top:8px"><div class="s">${new Date().toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'})}</div><div class="big">${items.filter(x => x.due > now).length} runs left today</div></div>
-  <div class="card tl">${items.map(x => `<div class="it ${x.due < now && x.cls !== 'bad' && x.cls !== 'warn' ? 'past' : ''}"><div class="tm">${x.t}</div><div class="grow"><div class="row"><span class="grow t">${esc(x.s.project)}</span>${chip(x.label, x.cls)}</div><div class="s">${esc(x.s.title.replace(/^(ReelDash|DayByte):\s*/, ''))}</div></div></div>`).join('')}</div>`;
+  <div class="card tl">${items.map(x => `<div class="it ${x.due < now && x.cls !== 'bad' && x.cls !== 'warn' ? 'past' : ''}"><div class="tm">${x.t}</div><div class="grow"><div class="row"><span class="grow t">${esc(x.s.project)}</span>${chip(x.label, x.cls)}</div><div class="s">${esc(dateFirst(x.s.title.replace(/^(ReelDash|DayByte):\s*/, '')))}</div></div></div>`).join('')}</div>`;
 }
 
 function viewAlerts() {
@@ -311,6 +311,10 @@ function schedCard(s) {
   </div></details>`;
 }
 
+function dateFirst(t) {
+  const st = DATA.daybyteStart; if (!st) return t;
+  return t.replace(/\bDay (\d+)( [AB])?\b/g, (m, n, ab) => { const d = new Date(st + 'T00:00:00'); d.setDate(d.getDate() + +n); return `${d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'})} (Day ${n}${ab || ''})`; });
+}
 function schedState(s) {
   const last = s.runs?.[0];
   if (last?.status === 'running') return 'running';
@@ -335,7 +339,7 @@ function dayWord(iso) {
 }
 function schedRow(s) {
   const st = schedState(s), [stLab, stCol] = SS[st], last = s.runs?.[0], [res, resCol] = lastResult(last);
-  const name = s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, '');
+  const name = dateFirst(s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, ''));
   const times = s.oneTime ? 'Once · ' + (s.schedule.split('·')[1] || '').trim() : s.schedule.replace(' · every day', ' · daily');
   const right = st === 'running' ? `<div style="color:${stCol};font-weight:700">now</div>`
     : s.next && (st === 'active') ? `<div style="font-weight:700;font-size:17px;font-variant-numeric:tabular-nums">${hm(s.next)}</div><div class="s">${dayWord(s.next)}</div>`
@@ -388,7 +392,7 @@ function viewCalendar() {
     h += `<div class="row" style="gap:12px;padding:11px 0;border-bottom:1px solid var(--line);${past && run && !/Needs|Failed/.test(stat) ? 'opacity:.55' : ''}">
       <span style="width:48px;font-weight:700;font-variant-numeric:tabular-nums">${hm(e.at)}</span>
       <span style="width:4px;align-self:stretch;border-radius:3px;background:${col}"></span>
-      <div class="grow"><div style="font-weight:600;line-height:1.3">${esc(s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, ''))}</div><div class="s">${esc(s.project)}${s.oneTime ? ' · once' : ''}</div></div>${stat}</div>`;
+      <div class="grow"><div style="font-weight:600;line-height:1.3">${esc(dateFirst(s.title.replace(/^(ReelDash|DayByte|Pulse):\s*/, '')))}</div><div class="s">${esc(s.project)}${s.oneTime ? ' · once' : ''}</div></div>${stat}</div>`;
   });
   if (!nowShown) h += `<div class="row" style="gap:8px;margin:6px 0"><span style="flex:1;height:2px;background:#fb7185;border-radius:2px"></span><span style="color:#fb7185;font-size:11px;font-weight:700">now · day done</span></div>`;
   h += '</div>';
@@ -470,7 +474,7 @@ function viewPlan() {
   let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 5 days</div><div class="big">${!nMiss && !nWait ? 'Everything is ready' : [nWait ? nWait + ' need your OK' : '', nMiss ? nMiss + ' not made' : ''].filter(Boolean).join(' · ')}</div></div>`;
   h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
       ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}</summary>
-      <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' · ' + esc(x.id) : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
+      <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' (' + esc(x.id) + ')' : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
   h += `<div class="s" style="text-align:center;margin-top:4px">Tap a day to see each video</div>`;
   return h;
 }
@@ -498,7 +502,7 @@ function viewSocial(parts) {
     if (!n.rows.length) h += `<div class="empty">${esc(pl.numbersNote || 'No numbers yet')}</div>`;
     else h += `<div class="s" style="margin:0 4px 10px">As of ${esc(n.asOf)}</div>` + n.rows.map(r => `<div class="card"><div class="t">${esc(r.title)}</div><div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">${r.stats.map(x => `<span class="chip ${x.k === 'views' ? 'info' : ''}">${esc(x.k)} ${esc(x.v)}</span>`).join('')}</div></div>`).join('');
   }
-  if (cur === 2) h += pl.upcoming.length ? '<div class="card list">' + pl.upcoming.map(u => `<div class="li"><div class="grow"><div class="t">${esc(u.title)}</div><div class="s">${esc(u.id)} · ${esc(u.when)}</div></div>${chip((u.status || '').split(/[;(]/)[0].trim().slice(0, 18))}</div>`).join('') + '</div>' : '<div class="empty">Nothing waiting</div>';
+  if (cur === 2) h += pl.upcoming.length ? '<div class="card list">' + pl.upcoming.map(u => `<div class="li"><div class="grow"><div class="t">${esc(u.title)}</div><div class="s">${esc(u.when)} (${esc(u.id)})</div></div>${chip((u.status || '').split(/[;(]/)[0].trim().slice(0, 18))}</div>`).join('') + '</div>' : '<div class="empty">Nothing waiting</div>';
   return h;
 }
 
