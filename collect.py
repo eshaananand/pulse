@@ -549,6 +549,51 @@ def slot_state(status, ig="", yt="", past=False):
     return "waiting"
 
 
+
+def posted_events(social):
+    """Feed of posted videos, newest first: page, date, video number, platform, time."""
+    ev = []
+    post_md = read(os.path.join(IG, "content/POST-LOG.md"))
+    for title, body in md_sections(post_md, 2):
+        tbl = md_tables(body)
+        if not tbl:
+            continue
+        plat = "YouTube" if title and "youtube" in title.lower() else "Instagram"
+        h = [c.lower() for c in tbl[0]["head"]]
+        for r in tbl[0]["rows"]:
+            row = dict(zip(h, r))
+            date = row.get("date", "")[:10]
+            tm = re.search(r"(\d{1,2}):(\d{2})", row.get("time (ist)", row.get("time", "")))
+            if not re.match(r"\d{4}-\d\d-\d\d", date) or not tm:
+                continue
+            fid = re.search(r"day\d+-(\d)", row.get("file", ""))
+            slot = re.search(r"(10am|3pm|7pm)", row.get("time (ist)", "") + row.get("notes", ""))
+            num = int(fid.group(1)) if fid else {"10am": 1, "3pm": 2, "7pm": 3}.get(slot.group(1) if slot else "", None)
+            t = re.search(r'Title "([^"]+)"', row.get("notes", ""))
+            f = re.search(r"\(([^)]+)\)", row.get("file", ""))
+            link = re.search(r"https?://\S+", row.get("link", ""))
+            ev.append({"at": f"{date}T{int(tm.group(1)):02d}:{tm.group(2)}:00", "page": "ReelDash", "platform": plat,
+                       "date": dlabel(date), "num": num, "time": f"{int(tm.group(1)):02d}:{tm.group(2)}",
+                       "title": t.group(1) if t else (f.group(1) if f else ""), "link": link.group(0) if link else None})
+    for d in sorted(glob.glob(os.path.join(TECH, "content/day*"))):
+        n = int(re.sub(r"\D", "", os.path.basename(d)) or 0)
+        text = read(os.path.join(d, "TEXT.md"))
+        go = DAYBYTE_START + dt.timedelta(days=n)
+        live = "## POSTED" in text or ("SCHEDULED" in text and go <= dt.date.today())
+        if not live:
+            continue
+        titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
+        for i, ttl in enumerate(titles[:2]):
+            hhmm = "12:00" if i == 0 else "18:00"
+            if go == dt.date.today() and dt.datetime.now().strftime("%H:%M") < hhmm:
+                continue
+            for plat in ("Instagram", "YouTube"):
+                ev.append({"at": f"{go.isoformat()}T{hhmm}:00", "page": "DayByte", "platform": plat, "date": dlabel(go),
+                           "num": i + 1, "time": hhmm, "title": ttl.strip(), "link": None})
+    ev.sort(key=lambda e: e["at"], reverse=True)
+    return ev[:40]
+
+
 def plan5():
     now = dt.datetime.now()
     days = [(now + dt.timedelta(days=i)).date() for i in range(5)]
@@ -633,7 +678,7 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(),
+    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "posted": posted_events(social),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs}
 
 

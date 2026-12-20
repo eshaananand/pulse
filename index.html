@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 13;
+const APP_VERSION = 14;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -274,10 +274,63 @@ function viewToday() {
   <div class="card tl">${items.map(x => `<div class="it ${x.due < now && x.cls !== 'bad' && x.cls !== 'warn' ? 'past' : ''}"><div class="tm">${x.t}</div><div class="grow"><div class="row"><span class="grow t">${esc(x.s.project)}</span>${chip(x.label, x.cls)}</div><div class="s">${esc(dateFirst(x.s.title.replace(/^(ReelDash|DayByte):\s*/, '')))}</div></div></div>`).join('')}</div>`;
 }
 
+let ALERT_SEG = 0;
+function postedGroups() {
+  const g = {};
+  (DATA.posted || []).forEach(e => {
+    const k = e.page + '|' + e.at.slice(0, 10) + '|' + (e.num ?? e.title);
+    (g[k] = g[k] || {page: e.page, date: e.date, day: e.at.slice(0, 10), num: e.num, title: e.title, at: e.at, plats: []}).plats.push(e);
+    if (e.at > g[k].at) g[k].at = e.at;
+    if (e.page === 'ReelDash' && e.platform === 'YouTube') g[k].title = e.title || g[k].title;
+  });
+  return Object.values(g).sort((a, b) => b.at.localeCompare(a.at));
+}
+const seenAt = () => {
+  let v = localStorage.getItem('pulse-seen-posts');
+  if (!v) { const d = new Date(Date.now() - 86400000); v = d.toISOString().slice(0, 10) + 'T' + d.toTimeString().slice(0, 8); localStorage.setItem('pulse-seen-posts', v); }
+  return v;
+};
+const unseenPosts = () => DATA.posted ? postedGroups().filter(g => g.plats.some(e => e.at > seenAt())).length : 0;
 function viewAlerts() {
-  const a = DATA.alerts || [];
-  if (!a.length) return `<div class="hero"><div class="big"><span class="dot" style="background:var(--ok)"></span>Nothing needs you</div><div class="sub">No blocked, failed or missed runs.</div></div>`;
-  return a.map(x => `<div class="card alert ${x.level}"><div class="row"><span class="t grow">${esc(x.task)}</span><span class="s">${ago(x.at)}</span></div><div style="margin-top:4px">${esc(x.text)}</div></div>`).join('');
+  const a = DATA.alerts || [], nNew = unseenPosts();
+  let h = `<div class="seg">${[`Needs you${a.length ? ' · ' + a.length : ''}`, `Posted${nNew ? ' · ' + nNew + ' new' : ''}`].map((x, i) => `<button class="${i === ALERT_SEG ? 'on' : ''}" data-aseg="${i}">${x}</button>`).join('')}</div>`;
+  if (ALERT_SEG === 0) {
+    if (!a.length) return h + `<div class="hero"><div class="big"><span class="dot" style="background:var(--ok)"></span>Nothing needs you</div><div class="sub">No blocked, failed or missed runs.</div></div>`;
+    return h + a.map(x => `<div class="card alert ${x.level}"><div class="row"><span class="t grow">${esc(x.task)}</span><span class="s">${ago(x.at)}</span></div><div style="margin-top:4px">${esc(x.text)}</div></div>`).join('');
+  }
+  const groups = postedGroups(), seen = seenAt();
+  if (!groups.length) return h + '<div class="empty">Nothing posted yet</div>';
+  if ('Notification' in window && Notification.permission === 'default') h += `<button id="notif-on" class="card" style="width:100%;text-align:left;display:flex;gap:12px;align-items:center"><span style="font-size:22px">🔔</span><span><b>Turn on phone alerts</b><br><span class="s">Get a notification when a refresh brings new posts</span></span></button>`;
+  let lastDay = '';
+  groups.forEach(g => {
+    if (g.day !== lastDay) { h += `<div class="lbl">${esc(g.date)}</div>`; lastDay = g.day; }
+    const isNew = g.plats.some(e => e.at > seen);
+    const col = g.page === 'ReelDash' ? '#5cd0f5' : '#fbbf24';
+    const plats = ['Instagram', 'YouTube'].map(p => { const e = g.plats.find(x => x.platform === p); return e ? `<span class="chip ok">${p} ${esc(e.time)}</span>` : `<span class="chip">${p} not yet</span>`; }).join(' ');
+    const link = g.plats.find(e => e.link)?.link;
+    h += `<div class="card" style="padding:14px 16px;margin-bottom:8px;${isNew ? 'box-shadow:0 0 0 1.5px #5cd0f566' : ''}">
+      <div class="row"><span style="width:4px;align-self:stretch;border-radius:3px;background:${col}"></span>
+      <div class="grow"><div class="row"><span class="t grow">${esc(g.page)} · video ${g.num ?? '—'} posted</span>${isNew ? '<span class="chip info">new</span>' : ''}</div>
+      ${g.title ? `<div class="s" style="margin:2px 0 6px">${esc(g.title)}</div>` : ''}
+      <div class="row" style="gap:6px;flex-wrap:wrap">${plats}${link ? ` <a href="${esc(link)}" target="_blank" rel="noopener" class="chip info" style="text-decoration:none">Open</a>` : ''}</div></div></div></div>`;
+  });
+  return h;
+}
+
+// phone alert when a refresh brings new posts (works while Pulse is open; needs the home-screen app on iPhone)
+async function notifyNewPosts() {
+  const ev = DATA.posted || []; if (!ev.length) return;
+  const newest = ev[0].at, last = localStorage.getItem('pulse-notified');
+  if (!last) { localStorage.setItem('pulse-notified', newest); return; }
+  const fresh = postedGroups().filter(g => g.plats.some(e => e.at > last));
+  localStorage.setItem('pulse-notified', newest);
+  if (!fresh.length || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker?.getRegistration();
+  for (const g of fresh.slice(0, 4)) {
+    const body = g.plats.map(e => `${e.platform} ${e.time}`).join(' · ') + (g.title ? `\n${g.title}` : '');
+    const title = `${g.page} · ${g.date} · video ${g.num ?? ''} posted`;
+    try { reg ? await reg.showNotification(title, {body, icon: 'icon-192.png', tag: g.page + g.day + g.num}) : new Notification(title, {body}); } catch {}
+  }
 }
 
 function viewUsage() {
@@ -506,15 +559,15 @@ function viewSocial(parts) {
   return h;
 }
 
-const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Attention', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', plan: 'Next 5 days'};
+const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', plan: 'Next 5 days'};
 function render() {
   if (!DATA) return;
-  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Attention', icon:'alerts'}, {id:'social', title:'Social', icon:'social'}];
+  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'social', title:'Social', icon:'social'}];
   const parts = TAB.split('/'), tab = null;
   if (!PAGES[parts[0]]) TAB = 'home';
   const alerts = (DATA.alerts || []).length;
   const navOn = ['sched', 'usage'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
-  $('#nav').innerHTML = nav.map(t => `<a href="#${t.id}" class="${t.id === navOn ? 'on' : ''}">${svg(t.icon)}${esc(t.title)}${t.id === 'alerts' && alerts ? `<i>${alerts}</i>` : ''}</a>`).join('');
+  $('#nav').innerHTML = nav.map(t => `<a href="#${t.id}" class="${t.id === navOn ? 'on' : ''}">${svg(t.icon)}${esc(t.title)}${t.id === 'alerts' && (alerts + unseenPosts()) ? `<i>${alerts + unseenPosts()}</i>` : ''}</a>`).join('');
   const sp = TAB.split('/'), pg = (DATA.social || []).find(p => p.id === sp[1]), pl = pg?.platforms.find(x => x.id === sp[2]);
   $('#title').textContent = pl ? pl.title : pg ? pg.title : PAGES[sp[0]];
   $('#back').hidden = !(['sched', 'usage', 'plan'].includes(TAB) || sp.length > 1);
@@ -523,6 +576,8 @@ function render() {
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
   main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : viewSocial(TAB.split('/'));
+  main.querySelectorAll('[data-aseg]').forEach(b => b.onclick = () => { ALERT_SEG = +b.dataset.aseg; render(); if (ALERT_SEG === 1) setTimeout(() => { localStorage.setItem('pulse-seen-posts', (DATA.posted || [])[0]?.at || ''); }, 4000); });
+  const nb = document.getElementById('notif-on'); if (nb) nb.onclick = async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Phone alerts on' : 'Alerts not allowed'); render(); };
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SCHED_VIEW = b.dataset.view; localStorage.setItem('pulse-sched-view', SCHED_VIEW); render(); });
   main.querySelectorAll('[data-day]').forEach(b => b.onclick = () => { CAL_DAY = +b.dataset.day; render(); });
   main.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { schedFilter = b.dataset.f; render(); });
@@ -623,7 +678,7 @@ async function load(force) {
     const changed = !DATA || next.generatedAt !== DATA.generatedAt || force;
     DATA = next;
     localStorage.setItem('pulse-cache', JSON.stringify(enc));
-    $('#lock').hidden = true; if (changed) render();
+    $('#lock').hidden = true; if (changed) { render(); notifyNewPosts(); }
     if (!bioCfg() && !localStorage.getItem('pulse-bio-asked') && await bioAvailable()) {
       localStorage.setItem('pulse-bio-asked', '1'); openSheet();
     }
