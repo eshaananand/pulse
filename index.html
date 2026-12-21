@@ -121,15 +121,15 @@ a{color:var(--accent)}
   </div>
   <div id="lockerr" class="s" style="color:var(--bad);margin-top:10px"></div>
 </div>
-<header><h1><button id="back" hidden aria-label="Back">‹</button><span id="title">Pulse</span></h1><div id="fresh"></div><button id="refresh" class="ib" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button><button id="lockbtn" class="ib" aria-label="Security"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button></header>
+<header><h1><button id="back" hidden aria-label="Back">‹</button><span id="title">Pulse</span></h1><div id="fresh"></div><button id="refresh" class="ib" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button><button id="lockbtn" class="ib" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
 <div id="sheet" hidden><div class="sheetin">
-  <div class="row"><b class="grow">Security</b><button id="sheetx">✕</button></div>
+  <div class="row"><b class="grow">Settings</b><button id="sheetx">✕</button></div>
   <div id="sheetbody"></div>
 </div></div>
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 15;
+const APP_VERSION = 16;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -635,6 +635,7 @@ async function bioUnlock() {
       PASS = new TextDecoder().decode(pt);
     } else PASS = localStorage.getItem('pulse-pass');
     if (!PASS) throw new Error('no pass');
+    if (!localStorage.getItem('pulse-lock-reset')) { bioOff(); localStorage.setItem('pulse-lock-reset', '1'); toast('Face ID lock is now off. Turn it on any time in Settings ⚙'); }
     $('#lock').hidden = true; load(true);
   } catch (e) { $('#lockerr').textContent = 'Not unlocked. Try again, or use the passphrase.'; }
 }
@@ -645,6 +646,10 @@ function showLock(mode) {
 }
 function bioOff() { localStorage.removeItem('pulse-bio'); if (PASS) localStorage.setItem('pulse-pass', PASS); }
 function start() {
+  if (bioCfg() && !localStorage.getItem('pulse-lock-reset')) {
+    if (bioCfg().mode !== 'prf' && localStorage.getItem('pulse-pass')) { bioOff(); localStorage.setItem('pulse-lock-reset', '1'); }
+    else { PASS = null; showLock('bio'); return; }  // sealed passphrase: unlock once more, then it is switched off
+  }
   if (bioCfg()) { PASS = null; showLock('bio'); return; }
   PASS = localStorage.getItem('pulse-pass');
   if (!PASS) { showLock('pw'); return; }
@@ -653,7 +658,7 @@ function start() {
 async function openSheet() {
   const on = !!bioCfg(), avail = await bioAvailable();
   $('#sheetbody').innerHTML = `
-    <div class="s" style="margin-top:8px">Face ID / fingerprint lock: <b style="color:var(--text)">${on ? 'On' + (bioCfg().mode === 'prf' ? ' (passphrase sealed by biometrics)' : '') : 'Off'}</b></div>
+    <div class="lbl" style="margin-top:12px">Security</div><div class="s" style="margin-top:4px">Face ID / fingerprint lock (optional): <b style="color:var(--text)">${on ? 'On' + (bioCfg().mode === 'prf' ? ' (passphrase sealed by biometrics)' : '') : 'Off'}</b></div>
     ${on ? '<button class="btn" id="s-lock">🔒 Lock now</button><button class="btn" id="s-off">Turn off Face ID / fingerprint lock</button>'
          : avail ? '<button class="btn" id="s-on" style="background:var(--accent);color:#04121c;font-weight:700">Turn on Face ID / fingerprint lock</button>'
                  : '<div class="s" style="margin-top:8px">This browser has no Face ID / fingerprint support. Open Pulse from your home screen on the phone.</div>'}
@@ -661,7 +666,7 @@ async function openSheet() {
     <button class="btn" id="s-forget" style="color:var(--bad)">Forget passphrase on this phone</button>`;
   $('#sheet').hidden = false;
   const on_ = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
-  on_('s-on', async () => { try { const m = await bioEnable(); $('#sheet').hidden = true; toast(m === 'prf' ? 'Lock on: passphrase sealed by Face ID / fingerprint' : 'Lock on'); } catch (e) { toast('Not turned on: ' + (e.name === 'NotAllowedError' ? 'cancelled' : e.message)); } });
+  on_('s-on', async () => { try { localStorage.setItem('pulse-lock-reset', '1'); const m = await bioEnable(); $('#sheet').hidden = true; toast(m === 'prf' ? 'Lock on: passphrase sealed by Face ID / fingerprint' : 'Lock on'); } catch (e) { toast('Not turned on: ' + (e.name === 'NotAllowedError' ? 'cancelled' : e.message)); } });
   on_('s-off', () => { bioOff(); $('#sheet').hidden = true; toast('Lock off'); });
   on_('s-lock', () => { $('#sheet').hidden = true; start(); });
   on_('s-forget', () => { if (confirm('Forget the passphrase and lock on this phone?')) { localStorage.removeItem('pulse-pass'); localStorage.removeItem('pulse-bio'); localStorage.removeItem('pulse-cache'); PASS = null; DATA = null; $('#sheet').hidden = true; $('#main').innerHTML = ''; showLock('pw'); } });
@@ -681,9 +686,6 @@ async function load(force) {
     DATA = next;
     localStorage.setItem('pulse-cache', JSON.stringify(enc));
     $('#lock').hidden = true; if (changed) { render(); notifyNewPosts(); }
-    if (!bioCfg() && !localStorage.getItem('pulse-bio-asked') && await bioAvailable()) {
-      localStorage.setItem('pulse-bio-asked', '1'); openSheet();
-    }
   } catch (e) {
     if (e.name === 'OperationError') { localStorage.removeItem('pulse-pass'); localStorage.removeItem('pulse-bio'); PASS = null; $('#lockerr').textContent = 'Wrong passphrase'; showLock('pw'); }
     else {
