@@ -410,8 +410,9 @@ def parse_queue(queue_md):
         if not line.strip().startswith("|") or re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
             continue
         c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(c) < n or c[0].lower() == "id" or not re.match(r"^day\d", c[0]):
+        if len(c) < 2 or c[0].lower() == "id" or not re.match(r"^day\d", c[0]):
             continue
+        c += [""] * (n - len(c))  # rows still being written: missing cells are empty
         if len(c) > n:  # fold the extras back into the topic column (index 2)
             extra = len(c) - n
             c = c[:2] + [" | ".join(c[2:3 + extra])] + c[3 + extra:]
@@ -420,7 +421,16 @@ def parse_queue(queue_md):
 
 
 MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
-SLOT_NUM = {"10am": 1, "10:00": 1, "3pm": 2, "15:00": 2, "7pm": 3, "19:00": 3}
+SLOT_NUM = {"10am": 1, "10:00": 1, "3pm": 2, "15:00": 2, "7pm": 3, "19:00": 3, "2pm": 2, "14:00": 2, "6pm": 3, "18:00": 3}
+NEW_TIMES = dt.date(2026, 12, 22)  # owner timetable: everything done by 18:00
+
+
+def rd_times(d):
+    return ("10:00", "14:00", "18:00") if d >= NEW_TIMES else ("10:00", "15:00", "19:00")
+
+
+def db_times(d):
+    return ("11:00", "16:00") if d >= NEW_TIMES else ("12:00", "18:00")
 SLOT_TIME = {1: "10:00", 2: "15:00", 3: "19:00"}
 
 
@@ -447,7 +457,7 @@ def reeldash_posts():
             today = dt.date.today(); mo = MONTHS[m.group(2).lower()]
             date = dt.date(today.year - (1 if mo > today.month + 1 else 0), mo, int(m.group(1)))
         vid = re.search(r"day\d+-\d+b?", line)
-        slot = re.search(r"\b(10am|3pm|7pm|10:00|15:00|19:00) slot", line)
+        slot = re.search(r"\b(10am|2pm|3pm|6pm|7pm|10:00|14:00|15:00|18:00|19:00) slot", line)
         num = int(re.match(r"day\d+-(\d)", vid.group(0)).group(1)) if vid else None
         if slot and (not num or num > 3):
             num = SLOT_NUM[slot.group(1)]
@@ -455,7 +465,7 @@ def reeldash_posts():
             c = [x.strip() for x in line.strip().strip("|").split("|")]
             num = int(c[1]) if len(c) > 1 and c[1] in ("1", "2", "3") else None
         tm = re.search(r"~(\d{1,2}):(\d\d)", line) or re.search(r"\|\s*(\d{1,2}):(\d\d)\s*\|", line)
-        hhmm = f"{int(tm.group(1)):02d}:{tm.group(2)}" if tm else (SLOT_TIME.get(num) or "")
+        hhmm = f"{int(tm.group(1)):02d}:{tm.group(2)}" if tm else (rd_times(date)[num - 1] if num in (1, 2, 3) else "")
         title = re.search(r'Title "([^"]+)"', line)
         fname = re.search(r"day\d+-\d+b? \(([^)]+)\)", line) or re.search(r"day\d+-\d+b? ([A-Z][\w' ]+?)\s*\|", line)
         out.append({"platform": "Instagram" if "instagram" in link.group(1) else "YouTube", "date": date, "time": hhmm,
@@ -553,7 +563,7 @@ def daybyte_social():
     for k in sorted(planned):
         if k > done and len(up) < 6:
             for i, t in enumerate(planned[k]):
-                up.append({"id": f"Day {k} {'AB'[i]}", "when": dlabel(DAYBYTE_START + dt.timedelta(days=k)) + (", 12:00" if i == 0 else ", 18:00"), "title": t, "status": "planned"})
+                up.append({"id": f"Day {k} {'AB'[i]}", "when": dlabel(DAYBYTE_START + dt.timedelta(days=k)) + ", " + db_times(DAYBYTE_START + dt.timedelta(days=k))[i], "title": t, "status": "planned"})
     report = read(os.path.join(TECH, "content/REPORT.md"))
     plats = []
     for pid, name, handle, vids in (("instagram", "Instagram", "@daybytetech", ig), ("youtube", "YouTube", "@daybyte", yt)):
@@ -681,7 +691,7 @@ def posted_events(social):
             continue
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
         for i, ttl in enumerate(titles[:2]):
-            hhmm = "12:00" if i == 0 else "18:00"
+            hhmm = db_times(go)[i]
             if go == dt.date.today() and dt.datetime.now().strftime("%H:%M") < hhmm:
                 continue
             for plat in ("Instagram", "YouTube"):
@@ -701,10 +711,10 @@ def plan5():
     KIDS_EPS = kids_eps()
     now = dt.datetime.now()
     days = [(now + dt.timedelta(days=i)).date() for i in range(5)]
-    # ReelDash: 10:00, 15:00, 19:00 from QUEUE.md
+    # ReelDash slots from QUEUE.md (10/14/18 from 22 Dec)
     queue_md = read(os.path.join(IG, "content/QUEUE.md"))
     rows = parse_queue(queue_md)
-    # DayByte: day N goes out on 15 Dec + N at 12:00 and 18:00
+    # DayByte: day N goes out on 15 Dec + N (11:00/16:00 from 22 Dec)
     db_start = dt.date(2026, 12, 15)
     plan = read(os.path.join(TECH, "MONTH-01.txt"))
     planned, cur = {}, None
@@ -718,11 +728,11 @@ def plan5():
     out = []
     for d in days:
         entry = {"date": d.isoformat(), "reeldash": [], "daybyte": []}
-        for hhmm in ("10:00", "15:00", "19:00"):
+        for hhmm in rd_times(d):
             slot_dt = dt.datetime.combine(d, dt.time(int(hhmm[:2]), int(hhmm[3:])))
             match = sorted([r for r in rows if r.get("slot", "").startswith(f"{d.isoformat()} {hhmm}")],
                            key=lambda r: not r.get("status", "").lower().startswith("posted"))
-            num = SLOT_NUM[hhmm]
+            num = rd_times(d).index(hhmm) + 1
             done = {e["platform"] for e in POSTS if e["date"] == d and e["num"] == num}
             if match or done:
                 r = match[0] if match else {"id": next((e["vid"] for e in POSTS if e["date"] == d and e["num"] == num), "")}
@@ -744,7 +754,7 @@ def plan5():
             state = "waiting"
         else:
             state = "missing"
-        for i, hhmm in enumerate(("12:00", "18:00")):
+        for i, hhmm in enumerate(db_times(d)):
             gone = state == "ready" and dt.datetime.combine(d, dt.time(int(hhmm[:2]))) <= now  # scheduled on the platforms, time passed
             entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": "posted" if gone else state})
         k = kids_ep_on(d)
@@ -781,6 +791,42 @@ def check_line(data):
     if not miss and not probs:
         return "All good: everything due today is posted, no stuck runs."
     return "Needs you: " + "; ".join(miss + [f"{a['task']}: {a['text']}"[:90] for a in probs])
+
+def status_text(data):
+    """Plain answer to "is all okay?": today per page, next 2 days, problems."""
+    MARK = {"posted": "✓", "ready": "approved", "waiting": "needs your OK", "missing": "not made",
+            "late": "NOT POSTED", "partial": "posted on one platform only"}
+    now = dt.datetime.now()
+    pages = (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Mishti & Dadi", "kids"))
+    out = []
+    for i, e in enumerate(data["plan5"][:3]):
+        d = dt.date.fromisoformat(e["date"])
+        out.append(("Today, " if i == 0 else "") + dlabel(d))
+        for name, key in pages:
+            slots = e.get(key, [])
+            if not slots:
+                out.append(f"  {name}: no post this day"); continue
+            if i == 0:
+                parts = []
+                for x in slots:
+                    due = dt.datetime.combine(d, dt.time(*map(int, x["time"].split(":"))))
+                    st = x["state"] if x["state"] in ("posted", "partial") or due < now else ("coming, " + MARK.get(x["state"], x["state"]))
+                    parts.append(f"{x['time']} {MARK.get(st, st)}")
+                out.append(f"  {name}: " + " · ".join(parts))
+            else:
+                states = [x["state"] for x in slots]
+                if key == "kids" and states == ["ready"]:
+                    out.append(f"  {name}: {slots[0]['id']} made; make sure it is scheduled on YouTube for 17:00")
+                elif all(st == "ready" for st in states):
+                    out.append(f"  {name}: " + ("made and approved" if len(states) == 1 else f"all {len(states)} made and approved"))
+                else:
+                    out.append(f"  {name}: " + " · ".join(f"{x['time']} {MARK.get(x['state'], x['state'])}" for x in slots))
+    probs = [a for a in data["alerts"] if a["task"] != "Claude usage"]
+    use = [a["text"] for a in data["alerts"] if a["task"] == "Claude usage"]
+    out.append("Problems: " + ("; ".join(f"{a['task']}: {a['text']}"[:100] for a in probs) if probs else "none"))
+    if use:
+        out.append("Usage: " + "; ".join(use))
+    return "\n".join(out)
 
 # ---------- alerts ----------
 def alerts(scheds, usage):
@@ -902,6 +948,8 @@ def main():
         print(push())
     if "--check" in sys.argv:
         print(data["check"])
+    if "--status" in sys.argv:
+        print(status_text(data))
 
 
 if __name__ == "__main__":
