@@ -8,3 +8,4 @@ logs/
 .lock
 *.log
 .env*
+kids-feed.json

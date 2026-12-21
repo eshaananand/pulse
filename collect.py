@@ -419,6 +419,52 @@ def parse_queue(queue_md):
     return rows
 
 
+MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+SLOT_NUM = {"10am": 1, "10:00": 1, "3pm": 2, "15:00": 2, "7pm": 3, "19:00": 3}
+SLOT_TIME = {1: "10:00", 2: "15:00", 3: "19:00"}
+
+
+POSTS = []
+
+
+def reeldash_posts():
+    """Every real ReelDash post in POST-LOG.md, one per link, any row format."""
+    out, seen = [], set()
+    for line in read(os.path.join(IG, "content/POST-LOG.md")).splitlines():
+        if not line.strip().startswith("|") or re.search(r"\|\s*(NOT POSTED|SKIPPED)\s*\|", line, re.I):
+            continue
+        link = re.search(r"https?://(?:www\.)?(instagram\.com/\S+?|youtube\.com/shorts/[\w-]+|youtu\.be/[\w-]+)(?=[\s|)]|$)", line)
+        if not link or link.group(0) in seen:
+            continue
+        seen.add(link.group(0))
+        m = re.search(r"(\d{4})-(\d\d)-(\d\d)", line)
+        if m:
+            date = dt.date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+        else:
+            m = re.search(r"\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\w*", line)
+            if not m:
+                continue
+            today = dt.date.today(); mo = MONTHS[m.group(2).lower()]
+            date = dt.date(today.year - (1 if mo > today.month + 1 else 0), mo, int(m.group(1)))
+        vid = re.search(r"day\d+-\d+b?", line)
+        slot = re.search(r"\b(10am|3pm|7pm|10:00|15:00|19:00) slot", line)
+        num = int(re.match(r"day\d+-(\d)", vid.group(0)).group(1)) if vid else None
+        if slot and (not num or num > 3):
+            num = SLOT_NUM[slot.group(1)]
+        if not num:
+            c = [x.strip() for x in line.strip().strip("|").split("|")]
+            num = int(c[1]) if len(c) > 1 and c[1] in ("1", "2", "3") else None
+        tm = re.search(r"~(\d{1,2}):(\d\d)", line) or re.search(r"\|\s*(\d{1,2}):(\d\d)\s*\|", line)
+        hhmm = f"{int(tm.group(1)):02d}:{tm.group(2)}" if tm else (SLOT_TIME.get(num) or "")
+        title = re.search(r'Title "([^"]+)"', line)
+        fname = re.search(r"day\d+-\d+b? \(([^)]+)\)", line) or re.search(r"day\d+-\d+b? ([A-Z][\w' ]+?)\s*\|", line)
+        out.append({"platform": "Instagram" if "instagram" in link.group(1) else "YouTube", "date": date, "time": hhmm,
+                    "num": num, "vid": vid.group(0) if vid else "", "link": link.group(0),
+                    "title": title.group(1) if title else (fname.group(1) if fname else "")})
+    out.sort(key=lambda e: (e["date"], e["time"]))
+    return out
+
+
 def has_num(x):
     return bool(re.search(r"\d", x or "")) and " / " not in (x or "") and "not available" not in (x or "")
 
@@ -449,30 +495,16 @@ def latest_numbers(stats_md, platform):
 
 
 def reeldash_social():
-    post_md = read(os.path.join(IG, "content/POST-LOG.md"))
-    logs = {}
-    for title, body in md_sections(post_md, 2):
-        tbl = md_tables(body)
-        if tbl:
-            logs["youtube" if title and "youtube" in title.lower() else "instagram"] = tbl[0]
+    global POSTS
+    POSTS = reeldash_posts()
     queue_md = read(os.path.join(IG, "content/QUEUE.md"))
     qrows = parse_queue(queue_md)
     stats_md = read(os.path.join(IG, "reviews/STATS-LOG.md"))
     plats = []
     for pid, name in (("instagram", "Instagram"), ("youtube", "YouTube")):
-        t = logs.get(pid, {"head": [], "rows": []})
-        h = [c.lower() for c in t["head"]]
-        vids = []
-        for r in reversed(t["rows"]):
-            row = dict(zip(h, r))
-            notes = row.get("notes", "")
-            m = re.search(r'Title "([^"]+)"', notes)
-            f = re.search(r"\(([^)]+)\)", row.get("file", ""))
-            vids.append({"title": m.group(1) if m else (f.group(1) if f else row.get("file", "")),
-                         "when": (dlabel(row.get("date", "")[:10]) + ", " + re.sub(r"\s*\(.*?\)", "", row.get("time (ist)", row.get("time", ""))).strip()
-                                  + (f" ({fid.group(0)})" if (fid := re.search(r"day\d+-\d+b?", row.get("file", ""))) else "")),
-                         "link": (re.search(r"https?://\S+", row.get("link", "")) or [None])[0] if row.get("link") else None,
-                         "note": notes[:160]})
+        vids = [{"title": e["title"] or e["vid"], "link": e["link"], "note": "",
+                 "when": dlabel(e["date"]) + (", " + e["time"] if e["time"] else "") + (f" ({e['vid']})" if e["vid"] else "")}
+                for e in reversed(POSTS) if e["platform"] == name]
         up = [{"id": r["id"], "when": dlabel(r.get("slot", "")[:10]) + (", " + r.get("slot", "")[11:16] if re.match(r"\d{4}-\d\d-\d\d \d", r.get("slot", "")) else ""), "title": r.get("topic / format", ""), "status": r.get("status", "")}
               for r in qrows if "to post" in r.get(name, "").lower()]
         nums = latest_numbers(stats_md, name)
@@ -533,7 +565,91 @@ def daybyte_social():
     return {"id": "daybyte", "title": "DayByte", "sub": "Tech explained", "platforms": plats}
 
 
-SOCIAL = [reeldash_social, daybyte_social]
+
+# ---------- Mishti & Dadi (kids YouTube): Mon/Wed/Fri/Sat at 17:00 from 21 Dec ----------
+KIDS_EPS = []
+KIDS = os.path.join(HOME, "Downloads/claude-skill/kids-channel")
+KIDS_START = dt.date(2026, 12, 21)
+KIDS_CHANNEL = "UCx3lP21qEoOriqtp5lXVZbA"  # @MishtiAndDadi, public feed (no login, no tokens)
+KIDS_OFFSETS = (0, 2, 4, 5)
+
+
+def kids_date(ep):
+    return KIDS_START + dt.timedelta(days=7 * ((ep - 1) // 4) + KIDS_OFFSETS[(ep - 1) % 4])
+
+
+def kids_ep_on(d):
+    w, r = divmod((d - KIDS_START).days, 7)
+    return 4 * w + KIDS_OFFSETS.index(r) + 1 if w >= 0 and r in KIDS_OFFSETS else None
+
+
+def kids_feed():
+    """Public videos from the channel's RSS feed; last good copy kept for offline runs."""
+    cache = os.path.join(ROOT, "kids-feed.json")
+    try:
+        import html  # system curl: uses the Mac's own certificates
+        x = subprocess.run(["curl", "-sf", "--max-time", "8", f"https://www.youtube.com/feeds/videos.xml?channel_id={KIDS_CHANNEL}"],
+                           capture_output=True, text=True, check=True).stdout
+        if "<feed" not in x:
+            raise ValueError("no feed")
+        vids = []
+        for e in re.findall(r"<entry>(.*?)</entry>", x, re.S):
+            g = lambda pat: (re.search(pat, e, re.S) or [None, ""])[1]
+            vids.append({"id": g(r"<yt:videoId>(.*?)<"), "title": html.unescape(g(r"<title>(.*?)<")),
+                         "published": g(r"<published>(.*?)<"), "views": int(g(r'views="(\d+)"') or 0)})
+        json.dump(vids, open(cache, "w"))
+        return vids
+    except Exception:
+        try:
+            return json.load(open(cache))
+        except Exception:
+            return []
+
+
+def kids_eps():
+    plan = read(os.path.join(KIDS, "scripts/plan-weeks-01-02.md"))
+    names = {int(n): t.strip() for n, t in re.findall(r"Ep (\d+): ([^|]+)", plan)}
+    feed = sorted(kids_feed(), key=lambda v: v["published"])
+    out = []
+    for ep in range(1, max(list(names) + [len(feed)]) + 1):
+        d = kids_date(ep)
+        vid = None
+        for v in feed:  # match by release date, else by order
+            pub = parse_iso(v["published"])
+            if pub and pub.astimezone().date() == d:
+                vid = v
+        if not vid and ep <= len(feed):
+            vid = feed[ep - 1]
+        files = glob.glob(os.path.join(KIDS, "videos", "week-*", f"Ep{ep:02d}-*.mp4"))
+        if vid:
+            state = "posted"
+        elif files:
+            state = "late" if dt.datetime.combine(d, dt.time(17)) < dt.datetime.now() else "ready"
+        else:
+            state = "missing"
+        pub = parse_iso(vid["published"]).astimezone() if vid else None
+        out.append({"ep": ep, "date": d, "name": names.get(ep, ""), "state": state, "vid": vid,
+                    "time": pub.strftime("%H:%M") if pub else "17:00"})
+    return out
+
+
+def kids_social():
+    eps = kids_eps()
+    posted = [e for e in eps if e["state"] == "posted"]
+    up = [e for e in eps if e["state"] != "posted" and e["date"] >= dt.date.today() - dt.timedelta(days=2)]
+    views = sum(e["vid"]["views"] for e in posted)
+    st_txt = {"ready": "made, not on YouTube yet", "late": "not on YouTube yet", "missing": "not made"}
+    return {"id": "kids", "title": "Mishti & Dadi", "sub": "Kids · Mon, Wed, Fri, Sat",
+            "platforms": [{"id": "youtube", "title": "YouTube", "handle": "@MishtiAndDadi",
+                           "kpis": [{"label": "Posted", "value": len(posted)}, {"label": "To post", "value": len(up)},
+                                    {"label": "Views", "value": f"{views:,}"}],
+                           "videos": [{"title": e["vid"]["title"], "when": f"{dlabel(e['date'])}, {e['time']} (Ep {e['ep']})",
+                                       "link": f"https://youtube.com/watch?v={e['vid']['id']}", "note": ""} for e in reversed(posted)],
+                           "numbers": {"asOf": "live from YouTube", "rows": [{"title": f"Ep {e['ep']}: {e['name']}", "stats": [{"k": "views", "v": str(e["vid"]["views"])}]} for e in reversed(posted)]},
+                           "upcoming": [{"id": f"Ep {e['ep']}", "when": f"{dlabel(e['date'])}, 17:00", "title": e["name"], "status": st_txt[e["state"]]} for e in up]}]}
+
+
+SOCIAL = [reeldash_social, daybyte_social, kids_social]
 
 
 # ---------- Next 5 days: is each slot's video made and approved? ----------
@@ -553,28 +669,9 @@ def slot_state(status, ig="", yt="", past=False):
 def posted_events(social):
     """Feed of posted videos, newest first: page, date, video number, platform, time."""
     ev = []
-    post_md = read(os.path.join(IG, "content/POST-LOG.md"))
-    for title, body in md_sections(post_md, 2):
-        tbl = md_tables(body)
-        if not tbl:
-            continue
-        plat = "YouTube" if title and "youtube" in title.lower() else "Instagram"
-        h = [c.lower() for c in tbl[0]["head"]]
-        for r in tbl[0]["rows"]:
-            row = dict(zip(h, r))
-            date = row.get("date", "")[:10]
-            tm = re.search(r"(\d{1,2}):(\d{2})", row.get("time (ist)", row.get("time", "")))
-            if not re.match(r"\d{4}-\d\d-\d\d", date) or not tm:
-                continue
-            fid = re.search(r"day\d+-(\d)", row.get("file", ""))
-            slot = re.search(r"(10am|3pm|7pm)", row.get("time (ist)", "") + row.get("notes", ""))
-            num = int(fid.group(1)) if fid else {"10am": 1, "3pm": 2, "7pm": 3}.get(slot.group(1) if slot else "", None)
-            t = re.search(r'Title "([^"]+)"', row.get("notes", ""))
-            f = re.search(r"\(([^)]+)\)", row.get("file", ""))
-            link = re.search(r"https?://\S+", row.get("link", ""))
-            ev.append({"at": f"{date}T{int(tm.group(1)):02d}:{tm.group(2)}:00", "page": "ReelDash", "platform": plat,
-                       "date": dlabel(date), "num": num, "time": f"{int(tm.group(1)):02d}:{tm.group(2)}",
-                       "title": t.group(1) if t else (f.group(1) if f else ""), "link": link.group(0) if link else None})
+    for e in POSTS:
+        ev.append({"at": f"{e['date'].isoformat()}T{e['time'] or '00:00'}:00", "page": "ReelDash", "platform": e["platform"],
+                   "date": dlabel(e["date"]), "num": e["num"], "time": e["time"], "title": e["title"], "link": e["link"]})
     for d in sorted(glob.glob(os.path.join(TECH, "content/day*"))):
         n = int(re.sub(r"\D", "", os.path.basename(d)) or 0)
         text = read(os.path.join(d, "TEXT.md"))
@@ -590,11 +687,18 @@ def posted_events(social):
             for plat in ("Instagram", "YouTube"):
                 ev.append({"at": f"{go.isoformat()}T{hhmm}:00", "page": "DayByte", "platform": plat, "date": dlabel(go),
                            "num": i + 1, "time": hhmm, "title": ttl.strip(), "link": None})
+    for e in kids_eps():
+        if e["state"] == "posted":
+            ev.append({"at": f"{e['date'].isoformat()}T{e['time']}:00", "page": "Mishti & Dadi", "platform": "YouTube",
+                       "date": dlabel(e["date"]), "num": e["ep"], "time": e["time"], "title": e["vid"]["title"],
+                       "link": f"https://youtube.com/watch?v={e['vid']['id']}"})
     ev.sort(key=lambda e: e["at"], reverse=True)
     return ev[:40]
 
 
 def plan5():
+    global KIDS_EPS
+    KIDS_EPS = kids_eps()
     now = dt.datetime.now()
     days = [(now + dt.timedelta(days=i)).date() for i in range(5)]
     # ReelDash: 10:00, 15:00, 19:00 from QUEUE.md
@@ -616,11 +720,15 @@ def plan5():
         entry = {"date": d.isoformat(), "reeldash": [], "daybyte": []}
         for hhmm in ("10:00", "15:00", "19:00"):
             slot_dt = dt.datetime.combine(d, dt.time(int(hhmm[:2]), int(hhmm[3:])))
-            match = [r for r in rows if r.get("slot", "").startswith(f"{d.isoformat()} {hhmm}")]
-            if match:
-                r = match[0]
-                entry["reeldash"].append({"time": hhmm, "id": r["id"], "title": r.get("topic / format", "")[:70],
-                                          "state": slot_state(r.get("status"), r.get("Instagram", ""), r.get("YouTube", ""), slot_dt < now)})
+            match = sorted([r for r in rows if r.get("slot", "").startswith(f"{d.isoformat()} {hhmm}")],
+                           key=lambda r: not r.get("status", "").lower().startswith("posted"))
+            num = SLOT_NUM[hhmm]
+            done = {e["platform"] for e in POSTS if e["date"] == d and e["num"] == num}
+            if match or done:
+                r = match[0] if match else {"id": next((e["vid"] for e in POSTS if e["date"] == d and e["num"] == num), "")}
+                st = "posted" if len(done) == 2 else "partial" if done else slot_state(r.get("status"), r.get("Instagram", ""), r.get("YouTube", ""), slot_dt < now)
+                entry["reeldash"].append({"time": hhmm, "id": r["id"], "title": r.get("topic / format", "")[:70], "state": st,
+                                          "note": ("only on " + next(iter(done))) if st == "partial" else ""})
             else:
                 entry["reeldash"].append({"time": hhmm, "id": "", "title": "", "state": "missing"})
         n = (d - db_start).days
@@ -637,11 +745,42 @@ def plan5():
         else:
             state = "missing"
         for i, hhmm in enumerate(("12:00", "18:00")):
-            entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": state})
+            gone = state == "ready" and dt.datetime.combine(d, dt.time(int(hhmm[:2]))) <= now  # scheduled on the platforms, time passed
+            entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": "posted" if gone else state})
+        k = kids_ep_on(d)
+        entry["kids"] = []
+        if k:
+            e = next((x for x in KIDS_EPS if x["ep"] == k), None)
+            entry["kids"].append({"time": "17:00", "id": f"Ep {k}", "title": e["name"] if e else "",
+                                  "state": e["state"] if e else ("late" if d < dt.date.today() else "missing")})
         out.append(entry)
     return out
 
 
+
+def fixed_later(s, run):
+    """A ReelDash run that got stuck is fixed if a post went out after it."""
+    at = parse_iso(run["at"])
+    if s.get("project") != "ReelDash" or not at:
+        return False
+    at = at.astimezone().replace(tzinfo=None)
+    return any(dt.datetime.combine(e["date"], dt.time(*map(int, (e["time"] or "23:59").split(":")))) > at for e in POSTS)
+
+
+def check_line(data):
+    """One-line verdict for the 4-hourly check: what was due by now and what is missing."""
+    now = dt.datetime.now(); miss = []
+    today = next((e for e in data["plan5"] if e["date"] == now.date().isoformat()), None)
+    if today:
+        for page, key in (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Mishti & Dadi", "kids")):
+            for x in today.get(key, []):
+                due = dt.datetime.combine(now.date(), dt.time(*map(int, x["time"].split(":")))) + dt.timedelta(minutes=45)
+                if due < now and x["state"] != "posted":
+                    miss.append(f"{page} {x['time']} {('(' + x['note'] + ')') if x.get('note') else 'not posted'}")
+    probs = [a for a in data["alerts"] if a["task"] != "Claude usage"]
+    if not miss and not probs:
+        return "All good: everything due today is posted, no stuck runs."
+    return "Needs you: " + "; ".join(miss + [f"{a['task']}: {a['text']}"[:90] for a in probs])
 
 # ---------- alerts ----------
 def alerts(scheds, usage):
@@ -650,7 +789,7 @@ def alerts(scheds, usage):
         if not s["enabled"]:
             continue
         last = s["runs"][0] if s["runs"] else None
-        if last and last["status"] in ("blocked", "failed", "needs_input", "stopped"):
+        if last and last["status"] in ("blocked", "failed", "needs_input", "stopped") and not fixed_later(s, last):
             out.append({"level": "bad" if last["status"] == "failed" else "warn", "task": s["title"],
                         "text": last["needs"] or last["detail"] or last["summary"] or last["status"], "at": last["at"]})
         for m in s["missed"]:
@@ -678,7 +817,7 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "posted": posted_events(social),
+    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs}
 
 
@@ -738,6 +877,7 @@ def main():
     except OSError:
         print("another run in progress"); return
     data = build()
+    data["check"] = check_line(data)
     plain = os.path.join(ROOT, "data.json")
     # only republish when something other than the timestamp changed, or hourly
     old = {}
@@ -760,6 +900,8 @@ def main():
     print("built", "changed" if changed else "heartbeat")
     if "--push" in sys.argv:
         print(push())
+    if "--check" in sys.argv:
+        print(data["check"])
 
 
 if __name__ == "__main__":
