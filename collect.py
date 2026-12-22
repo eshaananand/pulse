@@ -697,7 +697,7 @@ def ct_parts():
 
 def ct_social():
     parts = ct_parts()
-    st_txt = {"ready": "approved", "late": "not posted yet", "missing": "not made", "waiting": "needs your OK", "partial": "to post"}
+    st_txt = {"scheduled": "scheduled", "halfsched": "one platform scheduled", "ready": "approved", "late": "not posted yet", "missing": "not made", "waiting": "needs your OK", "partial": "to post"}
     plats = []
     for pid, name in (("instagram", "Instagram"), ("youtube", "YouTube")):
         done = [p for p in parts if name in p["links"]]
@@ -761,6 +761,35 @@ def posted_events(social):
     return ev[:40]
 
 
+LEDGER = os.path.expanduser("~/Downloads/claude-skill/posting/ledger.tsv")
+
+
+def ledger_last():
+    """Latest ledger status per key (dup rows ignored)."""
+    last = {}
+    for line in read(LEDGER).splitlines():
+        f = line.split("\t")
+        if len(f) >= 3 and f[1] != "dup":
+            last[f[2]] = f[1]
+    return last
+
+
+def apply_ledger(slot, prefix, vid, last):
+    """Upgrade a slot to scheduled/posted from the posting ledger (both platforms)."""
+    if not vid or slot.get("state") == "posted":
+        return
+    ig, yt = last.get(f"{prefix}:ig:{vid}", ""), last.get(f"{prefix}:yt:{vid}", "")
+    done = ("posted", "scheduled-done")
+    ok = done + ("scheduled",)
+    if ig in done and yt in done:
+        slot["state"] = "posted"
+    elif ig in ok and yt in ok:
+        slot["state"] = "scheduled"
+    elif ig in ok or yt in ok:
+        slot["state"] = "halfsched"
+        slot["note"] = ("Instagram" if yt in ok else "YouTube") + " not scheduled yet"
+
+
 def plan5():
     global KIDS_EPS
     KIDS_EPS = kids_eps()
@@ -820,6 +849,17 @@ def plan5():
             e = next((x for x in KIDS_EPS if x["ep"] == k), None)
             entry["kids"].append({"time": "17:00", "id": f"Ep {k}", "title": e["name"] if e else "",
                                   "state": e["state"] if e else ("late" if d < dt.date.today() else "missing")})
+        last = ledger_last()
+        for x in entry["reeldash"]:
+            apply_ledger(x, "reeldash", x.get("id", ""), last)
+        for x in entry["daybyte"]:
+            m = re.match(r"Day (\d+) ([AB])", x["id"])
+            if m:
+                apply_ledger(x, "daybyte", f"day{int(m.group(1)):02d}-{m.group(2).lower()}", last)
+        for x in entry["ct"]:
+            m = re.match(r"Part (\d+)", x["id"])
+            if m:
+                apply_ledger(x, "ct", f"part{int(m.group(1)):02d}", last)
         out.append(entry)
     return out
 
@@ -852,7 +892,7 @@ def check_line(data):
 def status_text(data):
     """Plain answer to "is all okay?": today per page, next 2 days, problems."""
     MARK = {"posted": "✓", "ready": "approved", "waiting": "needs your OK", "missing": "not made",
-            "late": "NOT POSTED", "partial": "posted on one platform only"}
+            "late": "NOT POSTED", "partial": "posted on one platform only", "scheduled": "scheduled ✓", "halfsched": "only one platform scheduled"}
     now = dt.datetime.now()
     pages = (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Continued Tomorrow", "ct"), ("Mishti & Dadi", "kids"))
     out = []
@@ -874,6 +914,8 @@ def status_text(data):
                 states = [x["state"] for x in slots]
                 if key == "kids" and states == ["ready"]:
                     out.append(f"  {name}: {slots[0]['id']} made; make sure it is scheduled on YouTube for 17:00")
+                elif all(st == "scheduled" for st in states):
+                    out.append(f"  {name}: " + ("scheduled on both platforms" if len(states) == 1 else ("both" if len(states) == 2 else f"all {len(states)}") + " scheduled on both platforms"))
                 elif all(st == "ready" for st in states):
                     out.append(f"  {name}: " + ("made and approved" if len(states) == 1 else f"all {len(states)} made and approved"))
                 else:

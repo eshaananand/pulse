@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 17;
+const APP_VERSION = 18;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -272,7 +272,7 @@ function viewHome() {
 function viewToday() {
   const items = todayItems();
   const tk = new Date(), tiso = tk.getFullYear() + '-' + String(tk.getMonth() + 1).padStart(2, '0') + '-' + String(tk.getDate()).padStart(2, '0');
-  const KS = {posted: ['posted', 'ok'], ready: ['ready', 'ok'], waiting: ['needs your OK', 'warn'], late: ['not posted yet', 'warn'], missing: ['not made', 'bad'], partial: ['on one platform', 'warn']};
+  const KS = {posted: ['posted', 'ok'], ready: ['ready', 'ok'], waiting: ['needs your OK', 'warn'], late: ['not posted yet', 'warn'], missing: ['not made', 'bad'], partial: ['on one platform', 'warn'], scheduled: ['scheduled', 'ok'], halfsched: ['one platform scheduled', 'warn']};
   const dayPlan = (DATA.plan5 || []).find(d => d.date === tiso) || {};
   [...(dayPlan.ct || []).map(k => ({...k, page: 'Continued Tomorrow'})), ...(dayPlan.kids || []).map(k => ({...k, page: 'Mishti & Dadi'}))].forEach(k => {
     const [h, m] = k.time.split(':').map(Number), due = new Date(); due.setHours(h, m, 0, 0);
@@ -517,13 +517,13 @@ function viewTab(t) {
 
 
 // ---------- Next 5 days ----------
-const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Ready', '#34d399', '✓'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!']};
+const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Ready', '#34d399', '✓'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!'], scheduled: ['Scheduled', '#34d399', '⏱'], halfsched: ['One platform scheduled', '#fbbf24', '!']};
 function daySummary(slots) {
   const c = k => slots.filter(x => x.state === k).length;
   if (slots.every(x => x.state === 'posted')) return ['All posted', '#8592ab'];
   if (c('missing') === slots.length) return ['Not made yet', '#fb7185'];
   if (c('missing')) return [c('missing') + ' not made', '#fb7185'];
-  if (c('waiting') || c('late') || c('partial')) return [(c('waiting') + c('late') + c('partial')) + ' need you', '#fbbf24'];
+  if (c('waiting') || c('late') || c('partial') || c('halfsched')) return [(c('waiting') + c('late') + c('partial') + c('halfsched')) + ' need you', '#fbbf24'];
   return ['Good to go', '#34d399'];
 }
 function viewPlan() {
