@@ -848,6 +848,14 @@ def alerts(scheds, usage):
     return out
 
 
+def collect_critics():
+    """Daily critic summary written by the 17:13 task (instagram/reviews/CRITIC-SUMMARY.md)."""
+    p = os.path.join(IG, "reviews/CRITIC-SUMMARY.md")
+    if not os.path.exists(p):
+        return {"md": "", "asOf": ""}
+    return {"md": read(p), "asOf": dt.datetime.fromtimestamp(os.path.getmtime(p)).strftime("%a %d %b, %H:%M")}
+
+
 def build():
     scheds = collect_schedulers()
     usage = collect_usage()
@@ -864,7 +872,7 @@ def build():
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
     return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
-            "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs}
+            "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs, "critics": collect_critics()}
 
 
 # ---------- encrypt + push ----------

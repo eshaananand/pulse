@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 16;
+const APP_VERSION = 17;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -270,6 +270,14 @@ function viewHome() {
 
 function viewToday() {
   const items = todayItems();
+  const tk = new Date(), tiso = tk.getFullYear() + '-' + String(tk.getMonth() + 1).padStart(2, '0') + '-' + String(tk.getDate()).padStart(2, '0');
+  const KS = {posted: ['posted', 'ok'], ready: ['ready', 'ok'], waiting: ['needs your OK', 'warn'], late: ['not posted yet', 'warn'], missing: ['not made', 'bad']};
+  ((DATA.plan5 || []).find(d => d.date === tiso) || {kids: []}).kids.forEach(k => {
+    const [h, m] = k.time.split(':').map(Number), due = new Date(); due.setHours(h, m, 0, 0);
+    const [label, cls] = KS[k.state] || KS.missing;
+    items.push({due, t: k.time, s: {project: 'Mishti & Dadi', title: k.id + (k.title ? ': ' + k.title : '')}, cls, label});
+  });
+  items.sort((a, b) => a.due - b.due);
   if (!items.length) return '<div class="empty">Nothing scheduled today</div>';
   const now = Date.now();
   return `<div class="hero" style="padding-top:8px"><div class="s">${new Date().toLocaleDateString([], {weekday:'long', day:'numeric', month:'long'})}</div><div class="big">${items.filter(x => x.due > now).length} runs left today</div></div>
@@ -528,7 +536,7 @@ function viewPlan() {
   const nMiss = all.filter(x => x.state === 'missing').length, nWait = all.filter(x => x.state === 'waiting' || x.state === 'late').length;
   let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 5 days</div><div class="big">${!nMiss && !nWait ? 'Everything is ready' : [nWait ? nWait + ' need your OK' : '', nMiss ? nMiss + ' not made' : ''].filter(Boolean).join(' · ')}</div></div>`;
   h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
-      ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}${d.kids && d.kids.length ? brand('Mishti & Dadi', d.kids) : ''}</summary>
+      ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}${d.kids && d.kids.length ? brand('Mishti & Dadi', d.kids) : `<div style="margin-top:12px"><div class="row"><span class="grow s" style="font-weight:600;color:var(--text)">Mishti & Dadi</span><span style="font-size:12.5px;font-weight:600;color:var(--sub, #8592ab)">no post this day</span></div></div>`}</summary>
       <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x]), ...(d.kids || []).map(x => ['Mishti & Dadi', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' (' + esc(x.id) + ')' : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
   h += `<div class="s" style="text-align:center;margin-top:4px">Tap a day to see each video</div>`;
   return h;
@@ -561,10 +569,16 @@ function viewSocial(parts) {
   return h;
 }
 
-const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', plan: 'Next 5 days'};
+function viewCritics() {
+  const c = DATA.critics || {};
+  if (!c.md) return '<div class="empty">No critic summary yet. It is written every day at about 17:13 and shows here after the next push.</div>';
+  return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div><div class="card md">${md(c.md)}</div>`;
+}
+
+const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Next 5 days'};
 function render() {
   if (!DATA) return;
-  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'social', title:'Social', icon:'social'}];
+  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'critics', title:'Critics', icon:'today'}, {id:'social', title:'Social', icon:'social'}];
   const parts = TAB.split('/'), tab = null;
   if (!PAGES[parts[0]]) TAB = 'home';
   const alerts = (DATA.alerts || []).length;
@@ -577,7 +591,7 @@ function render() {
   const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
-  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : viewSocial(TAB.split('/'));
+  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'critics' ? viewCritics() : viewSocial(TAB.split('/'));
   main.querySelectorAll('[data-aseg]').forEach(b => b.onclick = () => { ALERT_SEG = +b.dataset.aseg; render(); if (ALERT_SEG === 1) setTimeout(() => { localStorage.setItem('pulse-seen-posts', (DATA.posted || [])[0]?.at || ''); }, 4000); });
   const nb = document.getElementById('notif-on'); if (nb) nb.onclick = async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Phone alerts on' : 'Alerts not allowed'); render(); };
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SCHED_VIEW = b.dataset.view; localStorage.setItem('pulse-sched-view', SCHED_VIEW); render(); });
