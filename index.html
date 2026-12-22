@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 18;
+const APP_VERSION = 19;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -517,14 +517,15 @@ function viewTab(t) {
 
 
 // ---------- Next 5 days ----------
-const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Ready', '#34d399', '✓'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!'], scheduled: ['Scheduled', '#34d399', '⏱'], halfsched: ['One platform scheduled', '#fbbf24', '!']};
+const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Not scheduled', '#fbbf24', '!'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!'], scheduled: ['Scheduled', '#34d399', '⏱'], halfsched: ['Half scheduled', '#fbbf24', '!']};
 function daySummary(slots) {
   const c = k => slots.filter(x => x.state === k).length;
   if (slots.every(x => x.state === 'posted')) return ['All posted', '#8592ab'];
   if (c('missing') === slots.length) return ['Not made yet', '#fb7185'];
   if (c('missing')) return [c('missing') + ' not made', '#fb7185'];
-  if (c('waiting') || c('late') || c('partial') || c('halfsched')) return [(c('waiting') + c('late') + c('partial') + c('halfsched')) + ' need you', '#fbbf24'];
-  return ['Good to go', '#34d399'];
+  if (c('waiting') || c('late') || c('partial')) return [(c('waiting') + c('late') + c('partial')) + ' need you', '#fbbf24'];
+  if (c('ready') || c('halfsched')) return [(c('ready') + c('halfsched')) + ' not scheduled', '#fbbf24'];
+  return ['All scheduled', '#34d399'];
 }
 function viewPlan() {
   const P = DATA.plan5 || [];
@@ -535,8 +536,7 @@ function viewPlan() {
   const brand = (name, slots) => { const [sum, col] = daySummary(slots); return `<div style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${sum}</span></div><div class="row" style="gap:6px">${slots.map(pill).join('')}</div></div>`; };
   const fmt = iso => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0,0,0,0); const diff = Math.round((d - t) / 86400000); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], {weekday:'long'}); };
   const all = P.flatMap(d => [...d.reeldash, ...d.daybyte, ...(d.ct || []), ...(d.kids || [])]);
-  const nMiss = all.filter(x => x.state === 'missing').length, nWait = all.filter(x => x.state === 'waiting' || x.state === 'late').length;
-  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 5 days</div><div class="big">${!nMiss && !nWait ? 'Everything is ready' : [nWait ? nWait + ' need your OK' : '', nMiss ? nMiss + ' not made' : ''].filter(Boolean).join(' · ')}</div></div>`;
+  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 5 days</div><div class="big">${planLine()}</div></div>`;
   h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
       ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}${d.ct && d.ct.length ? brand('Continued Tomorrow', d.ct) : ''}${d.kids && d.kids.length ? brand('Mishti & Dadi', d.kids) : `<div style="margin-top:12px"><div class="row"><span class="grow s" style="font-weight:600;color:var(--text)">Mishti & Dadi</span><span style="font-size:12.5px;font-weight:600;color:var(--sub, #8592ab)">no post this day</span></div></div>`}</summary>
       <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x]), ...(d.ct || []).map(x => ['Continued Tomorrow', x]), ...(d.kids || []).map(x => ['Mishti & Dadi', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' (' + esc(x.id) + ')' : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
@@ -549,8 +549,9 @@ const BRAND = {instagram: '#e1306c', youtube: '#ff3b30', reeldash: '#5cd0f5', da
 const bigTile = (href, icon, color, title, sub) => `<a class="tile" href="#${href}"><div style="width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:${color}22;color:${color};flex:none">${svg(icon)}</div><div class="grow"><div class="lab" style="font-size:17px">${esc(title)}</div><div class="s">${esc(sub)}</div></div><span class="chev">›</span></a>`;
 function planLine() {
   const all = (DATA.plan5 || []).flatMap(d => [...d.reeldash, ...d.daybyte, ...(d.ct || []), ...(d.kids || [])]);
-  const m = all.filter(x => x.state === 'missing').length, w = all.filter(x => x.state === 'waiting' || x.state === 'late').length;
-  return !m && !w ? 'Everything is ready' : [w ? w + ' need your OK' : '', m ? m + ' not made' : ''].filter(Boolean).join(' · ');
+  const n = f => all.filter(f).length;
+  const sch = n(x => x.state === 'scheduled'), ns = n(x => x.state === 'ready' || x.state === 'halfsched'), w = n(x => x.state === 'waiting' || x.state === 'late' || x.state === 'partial'), m = n(x => x.state === 'missing');
+  return [sch ? sch + ' scheduled' : '', ns ? ns + ' not scheduled' : '', w ? w + ' need your OK' : '', m ? m + ' not made' : ''].filter(Boolean).join(' · ') || 'All posted';
 }
 function viewSocial(parts) {
   const S = DATA.social || [];

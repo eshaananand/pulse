@@ -412,7 +412,7 @@ def parse_queue(queue_md):
         if not line.strip().startswith("|") or re.match(r"^\s*\|[\s:\-|]+\|\s*$", line):
             continue
         c = [x.strip() for x in line.strip().strip("|").split("|")]
-        if len(c) < 2 or c[0].lower() == "id" or not re.match(r"^day\d", c[0]):
+        if len(c) < 2 or c[0].lower() == "id" or not re.match(r"^(day\d|quote-)", c[0]):
             continue
         c += [""] * (n - len(c))  # rows still being written: missing cells are empty
         if len(c) > n:  # fold the extras back into the topic column (index 2)
@@ -825,6 +825,13 @@ def plan5():
                                           "note": ("only on " + next(iter(done))) if st == "partial" else ""})
             else:
                 entry["reeldash"].append({"time": hhmm, "id": "", "title": "", "state": "missing"})
+        for r in rows:  # extra ReelDash slots (e.g. a 12:00 quote reel)
+            sl = r.get("slot", "")
+            if sl.startswith(d.isoformat()) and sl[11:16] not in rd_times(d) and re.match(r"\d\d:\d\d", sl[11:16]):
+                past = dt.datetime.combine(d, dt.time(int(sl[11:13]), int(sl[14:16]))) < now
+                entry["reeldash"].append({"time": sl[11:16], "id": r.get("id", ""), "title": r.get("topic / format", "")[:70],
+                                          "state": slot_state(r.get("status"), r.get("Instagram", ""), r.get("YouTube", ""), past)})
+        entry["reeldash"].sort(key=lambda x: x["time"])
         n = (d - db_start).days
         folder = os.path.join(TECH, "content", f"day{n:02d}")
         text = read(os.path.join(folder, "TEXT.md"))
@@ -891,7 +898,7 @@ def check_line(data):
 
 def status_text(data):
     """Plain answer to "is all okay?": today per page, next 2 days, problems."""
-    MARK = {"posted": "✓", "ready": "approved", "waiting": "needs your OK", "missing": "not made",
+    MARK = {"posted": "✓", "ready": "approved, NOT scheduled", "waiting": "needs your OK", "missing": "not made",
             "late": "NOT POSTED", "partial": "posted on one platform only", "scheduled": "scheduled ✓", "halfsched": "only one platform scheduled"}
     now = dt.datetime.now()
     pages = (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Continued Tomorrow", "ct"), ("Mishti & Dadi", "kids"))
@@ -917,7 +924,7 @@ def status_text(data):
                 elif all(st == "scheduled" for st in states):
                     out.append(f"  {name}: " + ("scheduled on both platforms" if len(states) == 1 else ("both" if len(states) == 2 else f"all {len(states)}") + " scheduled on both platforms"))
                 elif all(st == "ready" for st in states):
-                    out.append(f"  {name}: " + ("made and approved" if len(states) == 1 else f"all {len(states)} made and approved"))
+                    out.append(f"  {name}: " + ("approved, NOT scheduled yet" if len(states) == 1 else f"all {len(states)} approved, NOT scheduled yet"))
                 else:
                     out.append(f"  {name}: " + " · ".join(f"{x['time']} {MARK.get(x['state'], x['state'])}" for x in slots))
     probs = [a for a in data["alerts"] if a["task"] != "Claude usage"]
