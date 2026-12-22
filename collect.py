@@ -10,7 +10,7 @@ import base64, datetime as dt, glob, json, os, re, subprocess, sys, time
 HOME = os.path.expanduser("~")
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = os.path.join(HOME, "Library/Application Support/Claude")
-IG = os.path.join(HOME, "Downloads/claude-skill/instagram")
+IG = os.path.join(HOME, "Downloads/claude-skill/reeldash")
 TECH = os.path.join(HOME, "Downloads/claude-skill/daybyte")
 GH_USER = "eshaananand"
 
@@ -670,8 +670,8 @@ def kids_social():
                            "upcoming": [{"id": f"Ep {e['ep']}", "when": f"{dlabel(e['date'])}, 17:00", "title": e["name"], "status": st_txt[e["state"]]} for e in up]}]}
 
 
-# ---------- Continued Tomorrow (serial stories): 13:00 and 17:00, rows in content/series/QUEUE.md ----------
-CT_Q = os.path.join(IG, "content/series/QUEUE.md")
+# ---------- Continued Tomorrow (serial stories): 13:00 and 17:00, rows in continued-tomorrow/scripts/QUEUE.md ----------
+CT_Q = os.path.join(HOME, "Downloads/claude-skill/continued-tomorrow/scripts/QUEUE.md")
 
 
 def ct_parts():
@@ -1037,7 +1037,7 @@ def alerts(scheds, usage):
 
 
 def collect_critics():
-    """Daily critic summary written by the 17:13 task (instagram/reviews/CRITIC-SUMMARY.md)."""
+    """Daily critic summary written by the 17:13 task (reeldash/reviews/CRITIC-SUMMARY.md)."""
     p = os.path.join(IG, "reviews/CRITIC-SUMMARY.md")
     if not os.path.exists(p):
         return {"md": "", "asOf": ""}
