@@ -100,6 +100,8 @@ def cron_human(expr):
 # ---------- schedulers ----------
 def project_of(task_id, cwd=""):
     s = (task_id + " " + (cwd or "")).lower()
+    if "continued tomorrow" in s or "continuedtomorrow" in s:
+        return "Continued Tomorrow"
     if "daybyte" in s or "tech-page" in s:
         return "DayByte"
     if "reeldash" in s or "instagram" in s:
@@ -659,7 +661,56 @@ def kids_social():
                            "upcoming": [{"id": f"Ep {e['ep']}", "when": f"{dlabel(e['date'])}, 17:00", "title": e["name"], "status": st_txt[e["state"]]} for e in up]}]}
 
 
-SOCIAL = [reeldash_social, daybyte_social, kids_social]
+# ---------- Continued Tomorrow (serial stories): 13:00 and 17:00, rows in content/series/QUEUE.md ----------
+CT_Q = os.path.join(IG, "content/series/QUEUE.md")
+
+
+def ct_parts():
+    out = []
+    now = dt.datetime.now()
+    for line in read(CT_Q).splitlines():
+        c = [x.strip() for x in line.strip().strip("|").split("|")]
+        m = re.match(r"(\d{4}-\d\d-\d\d) (\d\d:\d\d)", c[1]) if len(c) >= 7 and re.match(r"^\d+$", c[0]) else None
+        if not m:
+            continue
+        date, hhmm = dt.date.fromisoformat(m.group(1)), m.group(2)
+        due = dt.datetime.combine(date, dt.time(*map(int, hhmm.split(":"))))
+        links = {}
+        for name, cell in (("Instagram", c[5]), ("YouTube", c[6])):
+            url = re.search(r"https?://[^\s)|]+", cell)
+            if url and not (cell.upper().startswith("SCHEDULED") and due > now):
+                links[name] = url.group(0)
+        st = c[4].lower()
+        if len(links) == 2:
+            state = "posted"
+        elif links and due <= now:
+            state = "partial"
+        elif "needs-approval" in st:
+            state = "waiting"
+        elif st.startswith("approved"):
+            state = "late" if due + dt.timedelta(minutes=45) < now else "ready"
+        else:
+            state = "missing"
+        out.append({"part": int(c[0]), "date": date, "time": hhmm, "title": c[2], "critic": c[3], "links": links, "state": state})
+    return out
+
+
+def ct_social():
+    parts = ct_parts()
+    st_txt = {"ready": "approved", "late": "not posted yet", "missing": "not made", "waiting": "needs your OK", "partial": "to post"}
+    plats = []
+    for pid, name in (("instagram", "Instagram"), ("youtube", "YouTube")):
+        done = [p for p in parts if name in p["links"]]
+        up = [p for p in parts if name not in p["links"]]
+        plats.append({"id": pid, "title": name, "handle": "@continuedtomorrow",
+                      "kpis": [{"label": "Posted", "value": len(done)}, {"label": "To post", "value": len(up)}, {"label": "Parts", "value": len(parts)}],
+                      "videos": [{"title": p["title"], "when": f"{dlabel(p['date'])}, {p['time']}", "link": p["links"][name], "note": ""} for p in reversed(done)],
+                      "numbers": {"asOf": "", "rows": []}, "numbersNote": "Numbers appear after the 12:30 critics run.",
+                      "upcoming": [{"id": f"Part {p['part']}", "when": f"{dlabel(p['date'])}, {p['time']}", "title": p["title"], "status": st_txt.get(p["state"], p["state"])} for p in up]})
+    return {"id": "ct", "title": "Continued Tomorrow", "sub": "Animated stories · 2 parts a day", "platforms": plats}
+
+
+SOCIAL = [reeldash_social, daybyte_social, ct_social, kids_social]
 
 
 # ---------- Next 5 days: is each slot's video made and approved? ----------
@@ -702,6 +753,10 @@ def posted_events(social):
             ev.append({"at": f"{e['date'].isoformat()}T{e['time']}:00", "page": "Mishti & Dadi", "platform": "YouTube",
                        "date": dlabel(e["date"]), "num": e["ep"], "time": e["time"], "title": e["vid"]["title"],
                        "link": f"https://youtube.com/watch?v={e['vid']['id']}"})
+    for p in ct_parts():
+        for plat, link in p["links"].items():
+            ev.append({"at": f"{p['date'].isoformat()}T{p['time']}:00", "page": "Continued Tomorrow", "platform": plat, "date": dlabel(p["date"]),
+                       "num": p["part"], "time": p["time"], "title": p["title"], "link": link})
     ev.sort(key=lambda e: e["at"], reverse=True)
     return ev[:40]
 
@@ -757,6 +812,8 @@ def plan5():
         for i, hhmm in enumerate(db_times(d)):
             gone = state == "ready" and dt.datetime.combine(d, dt.time(int(hhmm[:2]))) <= now  # scheduled on the platforms, time passed
             entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": "posted" if gone else state})
+        entry["ct"] = [{"time": p["time"], "id": f"Part {p['part']}", "title": p["title"].split(": ", 1)[-1], "state": p["state"],
+                        "note": ("only on " + next(iter(p["links"]))) if p["state"] == "partial" else ""} for p in ct_parts() if p["date"] == d]
         k = kids_ep_on(d)
         entry["kids"] = []
         if k:
@@ -782,7 +839,7 @@ def check_line(data):
     now = dt.datetime.now(); miss = []
     today = next((e for e in data["plan5"] if e["date"] == now.date().isoformat()), None)
     if today:
-        for page, key in (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Mishti & Dadi", "kids")):
+        for page, key in (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Continued Tomorrow", "ct"), ("Mishti & Dadi", "kids")):
             for x in today.get(key, []):
                 due = dt.datetime.combine(now.date(), dt.time(*map(int, x["time"].split(":")))) + dt.timedelta(minutes=45)
                 if due < now and x["state"] != "posted":
@@ -797,7 +854,7 @@ def status_text(data):
     MARK = {"posted": "✓", "ready": "approved", "waiting": "needs your OK", "missing": "not made",
             "late": "NOT POSTED", "partial": "posted on one platform only"}
     now = dt.datetime.now()
-    pages = (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Mishti & Dadi", "kids"))
+    pages = (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Continued Tomorrow", "ct"), ("Mishti & Dadi", "kids"))
     out = []
     for i, e in enumerate(data["plan5"][:3]):
         d = dt.date.fromisoformat(e["date"])
