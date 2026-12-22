@@ -713,7 +713,7 @@ def ct_social():
 SOCIAL = [reeldash_social, daybyte_social, ct_social, kids_social]
 
 
-# ---------- Next 5 days: is each slot's video made and approved? ----------
+# ---------- Next 7 days: is each slot's video made and approved? ----------
 def slot_state(status, ig="", yt="", past=False):
     st = (status or "").lower()
     both = (ig + " " + yt).lower()
@@ -764,21 +764,24 @@ def posted_events(social):
 LEDGER = os.path.expanduser("~/Downloads/claude-skill/posting/ledger.tsv")
 
 
-def ledger_last():
-    """Latest ledger status per key (dup rows ignored)."""
+def ledger_last(with_note=False):
+    """Latest ledger status per key (dup rows ignored); with_note gives (status, note)."""
     last = {}
     for line in read(LEDGER).splitlines():
         f = line.split("\t")
         if len(f) >= 3 and f[1] != "dup":
-            last[f[2]] = f[1]
+            last[f[2]] = (f[1], f[4] if len(f) > 4 else "") if with_note else f[1]
     return last
 
 
 def apply_ledger(slot, prefix, vid, last):
     """Upgrade a slot to scheduled/posted from the posting ledger (both platforms)."""
-    if not vid or slot.get("state") == "posted":
+    if not vid:
         return
     ig, yt = last.get(f"{prefix}:ig:{vid}", ""), last.get(f"{prefix}:yt:{vid}", "")
+    slot["key"] = f"{prefix}:{{}}:{vid}"
+    if slot.get("state") == "posted":
+        return
     done = ("posted", "scheduled-done")
     ok = done + ("scheduled",)
     if ig in done and yt in done:
@@ -790,11 +793,79 @@ def apply_ledger(slot, prefix, vid, last):
         slot["note"] = ("Instagram" if yt in ok else "YouTube") + " not scheduled yet"
 
 
+TRACKER = os.path.expanduser("~/Downloads/claude-skill/SCHEDULE.xlsx")
+
+
+def write_tracker(plan):
+    """One sheet, one row per video per platform, for the next 7 days. Built from the posting ledger + queues."""
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
+    except ImportError:
+        return
+    last = ledger_last(with_note=True)
+    SLOT = {"waiting": "Needs your OK", "missing": "Not made", "ready": "Approved, NOT scheduled",
+            "late": "Approved, NOT posted", "partial": "Approved, NOT scheduled", "halfsched": "Approved, NOT scheduled",
+            "scheduled": "Approved, NOT scheduled", "posted": "Posted"}
+    COLOR = {"Posted": "D9D9D9", "Scheduled": "C6EFCE", "Needs your OK": "FFEB9C", "Approved, NOT scheduled": "FFC7CE",
+             "Approved, NOT posted": "FFC7CE", "Not made": "F4CCCC", "Made, check in YouTube Studio": "FFEB9C"}
+    rows = []
+    for e in plan:
+        d = dt.date.fromisoformat(e["date"])
+        for page, key, plats in (("ReelDash", "reeldash", ("Instagram", "YouTube")), ("DayByte", "daybyte", ("Instagram", "YouTube")),
+                                 ("Continued Tomorrow", "ct", ("Instagram", "YouTube")), ("Mishti & Dadi", "kids", ("YouTube",))):
+            for x in e.get(key, []):
+                for pl in plats:
+                    st, note, link = SLOT.get(x["state"], x["state"]), "", ""
+                    if key == "kids":
+                        st = {"ready": "Made, check in YouTube Studio"}.get(x["state"], st)
+                    elif x.get("key"):
+                        ls, ln = last.get(x["key"].format("ig" if pl == "Instagram" else "yt"), ("", ""))
+                        if ls in ("posted", "scheduled-done") or (ls == "scheduled" and x["state"] == "posted"):
+                            st, link = "Posted", ln if ln.startswith("http") else ""
+                        elif ls == "scheduled":
+                            st, note = "Scheduled", ln
+                        elif ls == "fail" and st.startswith("Approved"):
+                            note = ln[:120]
+                    title = x.get("title", "")
+                    title = title.split(": ", 1)[1] if key == "reeldash" and ": " in title else title
+                    rows.append([d, x["time"], page, pl, x.get("id", ""), title, st, link or note])
+    rows.sort(key=lambda r: (r[0], r[1]))
+    for r in rows:
+        r[0] = r[0].strftime("%a %d %b")
+    wb = Workbook(); ws = wb.active; ws.title = "Next 7 days"
+    ws.append(["Schedule tracker, next 7 days. Updated " + dt.datetime.now().strftime("%d %b %H:%M") + " from the posting ledger. If you schedule something yourself, tell Claude so it is logged here."])
+    ws.append([])
+    ws.append(["Date", "Time", "Page", "Platform", "Video", "Title", "Status", "Link / note"])
+    for c in ws[3]:
+        c.font = Font(bold=True)
+    for r in rows:
+        ws.append(r)
+        fill = COLOR.get(r[6])
+        if fill:
+            ws.cell(ws.max_row, 7).fill = PatternFill("solid", fgColor=fill)
+    for col, w in zip("ABCDEFGH", (12, 7, 19, 10, 11, 48, 26, 60)):
+        ws.column_dimensions[col].width = w
+    ws.freeze_panes = "A4"
+    counts = {}
+    for r in rows:
+        counts[r[6]] = counts.get(r[6], 0) + 1
+    ws2 = wb.create_sheet("Summary")
+    ws2.append(["Status", "Count"])
+    for k in ("Posted", "Scheduled", "Approved, NOT scheduled", "Approved, NOT posted", "Needs your OK", "Made, check in YouTube Studio", "Not made"):
+        if counts.get(k):
+            ws2.append([k, counts[k]])
+            ws2.cell(ws2.max_row, 1).fill = PatternFill("solid", fgColor=COLOR.get(k, "FFFFFF"))
+    ws2.column_dimensions["A"].width = 30
+    tmp = TRACKER + ".tmp.xlsx"
+    wb.save(tmp); os.replace(tmp, TRACKER)
+
+
 def plan5():
     global KIDS_EPS
     KIDS_EPS = kids_eps()
     now = dt.datetime.now()
-    days = [(now + dt.timedelta(days=i)).date() for i in range(5)]
+    days = [(now + dt.timedelta(days=i)).date() for i in range(7)]
     # ReelDash slots from QUEUE.md (10/14/18 from 22 Dec)
     queue_md = read(os.path.join(IG, "content/QUEUE.md"))
     rows = parse_queue(queue_md)
@@ -977,7 +1048,7 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": plan5(), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
+    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": (lambda p: (write_tracker(p), p)[1])(plan5()), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs, "critics": collect_critics()}
 
 

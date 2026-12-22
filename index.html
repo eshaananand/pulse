@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 19;
+const APP_VERSION = 20;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -516,7 +516,7 @@ function viewTab(t) {
 }
 
 
-// ---------- Next 5 days ----------
+// ---------- Next 7 days ----------
 const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Not scheduled', '#fbbf24', '!'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!'], scheduled: ['Scheduled', '#34d399', '⏱'], halfsched: ['Half scheduled', '#fbbf24', '!']};
 function daySummary(slots) {
   const c = k => slots.filter(x => x.state === k).length;
@@ -536,7 +536,7 @@ function viewPlan() {
   const brand = (name, slots) => { const [sum, col] = daySummary(slots); return `<div style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${sum}</span></div><div class="row" style="gap:6px">${slots.map(pill).join('')}</div></div>`; };
   const fmt = iso => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0,0,0,0); const diff = Math.round((d - t) / 86400000); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], {weekday:'long'}); };
   const all = P.flatMap(d => [...d.reeldash, ...d.daybyte, ...(d.ct || []), ...(d.kids || [])]);
-  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 5 days</div><div class="big">${planLine()}</div></div>`;
+  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 7 days</div><div class="big">${planLine()}</div></div>`;
   h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
       ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}${d.ct && d.ct.length ? brand('Continued Tomorrow', d.ct) : ''}${d.kids && d.kids.length ? brand('Mishti & Dadi', d.kids) : `<div style="margin-top:12px"><div class="row"><span class="grow s" style="font-weight:600;color:var(--text)">Mishti & Dadi</span><span style="font-size:12.5px;font-weight:600;color:var(--sub, #8592ab)">no post this day</span></div></div>`}</summary>
       <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x]), ...(d.ct || []).map(x => ['Continued Tomorrow', x]), ...(d.kids || []).map(x => ['Mishti & Dadi', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' (' + esc(x.id) + ')' : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
@@ -555,7 +555,7 @@ function planLine() {
 }
 function viewSocial(parts) {
   const S = DATA.social || [];
-  if (!parts[1]) return '<div style="height:8px"></div>' + bigTile('plan', 'plan', '#34d399', 'Next 5 days', planLine()) + '<div class="lbl">Pages</div>' + S.map(p => bigTile('social/' + p.id, p.id, BRAND[p.id] || 'var(--accent)', p.title, p.sub || '')).join('');
+  if (!parts[1]) return '<div style="height:8px"></div>' + bigTile('plan', 'plan', '#34d399', 'Next 7 days', planLine()) + '<div class="lbl">Pages</div>' + S.map(p => bigTile('social/' + p.id, p.id, BRAND[p.id] || 'var(--accent)', p.title, p.sub || '')).join('');
   const page = S.find(p => p.id === parts[1]); if (!page) return '<div class="empty">Not found</div>';
   if (!parts[2]) return '<div style="height:8px"></div>' + page.platforms.map(pl => bigTile(`social/${page.id}/${pl.id}`, pl.id, BRAND[pl.id], pl.title, `${pl.handle} · ${pl.videos.length} posted`)).join('');
   const pl = page.platforms.find(x => x.id === parts[2]); if (!pl) return '<div class="empty">Not found</div>';
@@ -578,7 +578,7 @@ function viewCritics() {
   return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div><div class="card md">${md(c.md)}</div>`;
 }
 
-const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Next 5 days'};
+const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Next 7 days'};
 function render() {
   if (!DATA) return;
   const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'critics', title:'Critics', icon:'today'}, {id:'social', title:'Social', icon:'social'}];
