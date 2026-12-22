@@ -11,7 +11,7 @@ HOME = os.path.expanduser("~")
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CLAUDE = os.path.join(HOME, "Library/Application Support/Claude")
 IG = os.path.join(HOME, "Downloads/claude-skill/instagram")
-TECH = os.path.join(HOME, "Downloads/claude-skill/tech-page")
+TECH = os.path.join(HOME, "Downloads/claude-skill/daybyte")
 GH_USER = "eshaananand"
 
 
@@ -102,7 +102,7 @@ def project_of(task_id, cwd=""):
     s = (task_id + " " + (cwd or "")).lower()
     if "continued tomorrow" in s or "continuedtomorrow" in s:
         return "Continued Tomorrow"
-    if "daybyte" in s or "tech-page" in s:
+    if "daybyte" in s or "daybyte" in s:
         return "DayByte"
     if "reeldash" in s or "instagram" in s:
         return "ReelDash"
@@ -353,7 +353,7 @@ def tab_daybyte():
         text = read(os.path.join(d, "TEXT.md"))
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
         pm = re.search(r"POSTED\s+(\S+)", text)
-        vids = glob.glob(os.path.join(TECH, "videos", os.path.basename(d), "*.mp4"))
+        vids = glob.glob(os.path.join(TECH, "videos", "*", os.path.basename(d), "*.mp4"))
         status = f"posted {pm.group(1)}" if pm else ("built, not posted" if vids else "in progress")
         posted += 1 if pm else 0
         days.append({"day": f"Day {n:02d}", "status": status, "videos": len(vids),
@@ -580,7 +580,7 @@ def daybyte_social():
 
 # ---------- Mishti & Dadi (kids YouTube): Mon/Wed/Fri/Sat at 17:00 from 21 Dec ----------
 KIDS_EPS = []
-KIDS = os.path.join(HOME, "Downloads/claude-skill/kids-channel")
+KIDS = os.path.join(HOME, "Downloads/claude-skill/mishti-dadi")
 KIDS_START = dt.date(2026, 12, 21)
 KIDS_CHANNEL = "UCx3lP21qEoOriqtp5lXVZbA"  # @MishtiAndDadi, public feed (no login, no tokens)
 KIDS_OFFSETS = (0, 2, 4, 5)
@@ -618,6 +618,13 @@ def kids_feed():
             return []
 
 
+def _kids_led():
+    try:
+        return ledger_last()
+    except Exception:
+        return {}
+
+
 def kids_eps():
     plan = read(os.path.join(KIDS, "scripts/plan-weeks-01-02.md"))
     names = {int(n): t.strip() for n, t in re.findall(r"Ep (\d+): ([^|]+)", plan)}
@@ -632,13 +639,15 @@ def kids_eps():
                 vid = v
         if not vid and ep <= len(feed):
             vid = feed[ep - 1]
-        files = glob.glob(os.path.join(KIDS, "videos", "week-*", f"Ep{ep:02d}-*.mp4"))
+        files = glob.glob(os.path.join(KIDS, "videos", "*", f"Ep{ep:02d}-*.mp4"))
         if vid:
             state = "posted"
         elif files:
             state = "late" if dt.datetime.combine(d, dt.time(17)) < dt.datetime.now() else "ready"
         else:
             state = "missing"
+        if state != "posted" and _kids_led().get(f"kids:yt:ep{ep:02d}") in ("scheduled", "scheduled-done"):
+            state = "scheduled"  # scheduled in YouTube Studio (ledger); the public feed only shows it once live
         pub = parse_iso(vid["published"]).astimezone() if vid else None
         out.append({"ep": ep, "date": d, "name": names.get(ep, ""), "state": state, "vid": vid,
                     "time": pub.strftime("%H:%M") if pub else "17:00"})
@@ -650,7 +659,7 @@ def kids_social():
     posted = [e for e in eps if e["state"] == "posted"]
     up = [e for e in eps if e["state"] != "posted" and e["date"] >= dt.date.today() - dt.timedelta(days=2)]
     views = sum(e["vid"]["views"] for e in posted)
-    st_txt = {"ready": "made, not on YouTube yet", "late": "not on YouTube yet", "missing": "not made"}
+    st_txt = {"scheduled": "scheduled", "ready": "made, not on YouTube yet", "late": "not on YouTube yet", "missing": "not made"}
     return {"id": "kids", "title": "Mishti & Dadi", "sub": "Kids · Mon, Wed, Fri, Sat",
             "platforms": [{"id": "youtube", "title": "YouTube", "handle": "@MishtiAndDadi",
                            "kpis": [{"label": "Posted", "value": len(posted)}, {"label": "To post", "value": len(up)},
@@ -818,7 +827,7 @@ def write_tracker(plan):
                 for pl in plats:
                     st, note, link = SLOT.get(x["state"], x["state"]), "", ""
                     if key == "kids":
-                        st = {"ready": "Made, check in YouTube Studio"}.get(x["state"], st)
+                        st = {"ready": "Made, check in YouTube Studio", "scheduled": "Scheduled"}.get(x["state"], st)
                     elif x.get("key"):
                         ls, ln = last.get(x["key"].format("ig" if pl == "Instagram" else "yt"), ("", ""))
                         if ls in ("posted", "scheduled-done") or (ls == "scheduled" and x["state"] == "posted"):
@@ -906,7 +915,7 @@ def plan5():
         n = (d - db_start).days
         folder = os.path.join(TECH, "content", f"day{n:02d}")
         text = read(os.path.join(folder, "TEXT.md"))
-        vids = glob.glob(os.path.join(TECH, "videos", f"day{n:02d}", "*.mp4"))
+        vids = glob.glob(os.path.join(TECH, "videos", "*", f"day{n:02d}", "*.mp4"))
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text) or planned.get(n, [])
         if "## POSTED" in text or ("SCHEDULED" in text and d < dt.date.today()):
             state = "posted"
@@ -992,6 +1001,8 @@ def status_text(data):
                 states = [x["state"] for x in slots]
                 if key == "kids" and states == ["ready"]:
                     out.append(f"  {name}: {slots[0]['id']} made; make sure it is scheduled on YouTube for 17:00")
+                elif key == "kids" and states == ["scheduled"]:
+                    out.append(f"  {name}: {slots[0]['id']} scheduled on YouTube")
                 elif all(st == "scheduled" for st in states):
                     out.append(f"  {name}: " + ("scheduled on both platforms" if len(states) == 1 else ("both" if len(states) == 2 else f"all {len(states)}") + " scheduled on both platforms"))
                 elif all(st == "ready" for st in states):
