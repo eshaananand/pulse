@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 27;
+const APP_VERSION = 28;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -531,12 +531,13 @@ function viewTab(t) {
 
 
 // ---------- Next 7 days ----------
-const ST = {posted: ['Posted', '#8592ab', '✓'], ready: ['Not scheduled', '#fbbf24', '!'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!'], scheduled: ['Scheduled', '#34d399', '⏱'], halfsched: ['Half scheduled', '#fbbf24', '!']};
+const ST = {fixing: ['Being improved', '#5cd0f5', '↻'], posted: ['Posted', '#8592ab', '✓'], ready: ['Not scheduled', '#fbbf24', '!'], waiting: ['Needs your OK', '#fbbf24', '!'], missing: ['Not made', '#fb7185', '✕'], partial: ['On one only', '#fbbf24', '!'], late: ['Not posted yet', '#fbbf24', '!'], scheduled: ['Scheduled', '#34d399', '⏱'], halfsched: ['Half scheduled', '#fbbf24', '!']};
 function daySummary(slots) {
   const c = k => slots.filter(x => x.state === k).length;
   if (slots.every(x => x.state === 'posted')) return ['All posted', '#8592ab'];
   if (c('missing') === slots.length) return ['Not made yet', '#fb7185'];
   if (c('missing')) return [c('missing') + ' not made', '#fb7185'];
+  if (c('fixing') && !c('waiting')) return [c('fixing') + ' being improved', '#5cd0f5'];
   if (c('waiting') || c('late') || c('partial')) return [(c('waiting') + c('late') + c('partial')) + ' need you', '#fbbf24'];
   if (c('ready') || c('halfsched')) return [(c('ready') + c('halfsched')) + ' not scheduled', '#fbbf24'];
   return ['All scheduled', '#34d399'];

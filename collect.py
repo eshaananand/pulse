@@ -740,6 +740,8 @@ def slot_state(status, ig="", yt="", past=False):
         return "waiting"
     if "approved" in st:
         return "late" if past else "ready"
+    if any(w in st for w in ("critic", "fix", "draft", "improv", "render", "not made")):
+        return "fixing"  # below 90 or not yet scored: not shown to the owner for approval
     return "waiting"
 
 
@@ -929,11 +931,15 @@ def plan5():
             state = "posted"
         elif re.search(r"SCHEDULED", text):
             state = "ready"
-        elif vids and not re.search(r"^Critic:\s*pending", text, re.M | re.I):
+        elif vids:  # owner, 23 Dec: only a 90+ video is shown for approval; below that it is still being improved
             state = "waiting"
         else:
             state = "missing"
+        crit = (re.search(r"^Critic:(.*)", text, re.M) or [None, ""])[1]
+        score = lambda i: int((re.search(r"\b%s:? (\d{2,3})\b" % "AB"[i], crit) or [0, 0])[1])
         for i, hhmm in enumerate(db_times(d)):
+            if state in ("waiting", "fixing"):
+                state = "waiting" if score(i) >= 90 else "fixing"
             gone = state == "ready" and dt.datetime.combine(d, dt.time(int(hhmm[:2]))) <= now  # scheduled on the platforms, time passed
             entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else titles[-1][:70] if titles else "", "state": "posted" if gone else state})
         entry["ct"] = [{"time": p["time"], "id": f"Part {p['part']}", "title": p["title"].split(": ", 1)[-1], "state": p["state"],
