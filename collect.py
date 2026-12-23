@@ -977,7 +977,7 @@ def check_line(data):
         for page, key in (("ReelDash", "reeldash"), ("DayByte", "daybyte"), ("Continued Tomorrow", "ct"), ("Mishti & Dadi", "kids")):
             for x in today.get(key, []):
                 due = dt.datetime.combine(now.date(), dt.time(*map(int, x["time"].split(":")))) + dt.timedelta(minutes=45)
-                if due < now and x["state"] != "posted":
+                if due < now and x["state"] not in ("posted", "scheduled"):  # scheduled = the platform posts it itself
                     miss.append(f"{page} {x['time']} {('(' + x['note'] + ')') if x.get('note') else 'not posted'}")
     probs = [a for a in data["alerts"] if a["task"] != "Claude usage"]
     if not miss and not probs:
@@ -1155,7 +1155,17 @@ def collect_critics():
     p = os.path.join(IG, "reviews/CRITIC-SUMMARY.md")
     if not os.path.exists(p):
         return {"md": "", "asOf": ""}
-    return {"md": read(p), "asOf": dt.datetime.fromtimestamp(os.path.getmtime(p)).strftime("%a %d %b, %H:%M")}
+    text, cards, head = read(p), [], None
+    for line in text.splitlines():  # the first table in the file is the scorecard
+        if line.startswith("|"):
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if head is None:
+                head = cells
+            elif not set("".join(cells)) <= set("-: "):
+                cards.append({"name": cells[0], "verdict": cells[-1], "points": [[h, c] for h, c in zip(head[1:-1], cells[1:-1]) if c and c != "-"]})
+        elif head:
+            break
+    return {"md": text, "cards": cards, "asOf": dt.datetime.fromtimestamp(os.path.getmtime(p)).strftime("%a %d %b, %H:%M")}
 
 
 def build():

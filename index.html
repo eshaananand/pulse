@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 25;
+const APP_VERSION = 26;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -269,7 +269,7 @@ function viewHome() {
       ${pts.map(p => `<div class="s" style="margin:4px 0 0 18px">• ${p}</div>`).join('')}</a>`;
   }).join('');
   const aw = awayMac();
-  const mini = (href, big, lab, col) => `<a href="#${href}" class="card" style="flex:1;min-width:0;padding:12px 8px;margin:0;text-align:center"><div style="font-size:20px;font-weight:700;color:${col || 'inherit'}">${big}</div><div class="s">${lab}</div></a>`;
+  const mini = (href, big, lab, col, seg) => `<a href="#${href}" ${seg == null ? '' : `onclick="ALERT_SEG=${seg}"`} class="card" style="flex:1;min-width:0;padding:12px 8px;margin:0;text-align:center"><div style="font-size:20px;font-weight:700;color:${col || 'inherit'}">${big}</div><div class="s">${lab}</div></a>`;
   return `
   <div class="hero" style="padding-bottom:10px">
     <div class="big"><span class="dot" style="background:${okTotal || a.length ? 'var(--warn)' : 'var(--ok)'}"></span>${okTotal ? okTotal + ' video' + (okTotal > 1 ? 's need' : ' needs') + ' your OK' : a.length ? a.length + (a.length > 1 ? ' problems' : ' problem') : 'All good'}</div>
@@ -280,7 +280,7 @@ function viewHome() {
     <div class="s" style="margin-top:4px">${(DATA.inbox || []).some(m => !m.seen) ? 'Relay has your message, not read yet' : 'Tell me a change of plan in one line'}</div></a>
   <a class="card" href="#away" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="grow" style="font-weight:700;font-size:16px">Away days</span><span class="chev">›</span></div>
     <div class="s" style="margin-top:4px">${aw.length ? aw.map(rtxt).join(' · ') : 'None set. Tap to add.'}</div></a>
-  <div class="row" style="gap:8px">${mini('alerts', a.length, 'Problems', a.length ? 'var(--warn)' : 'var(--ok)')}${mini('sched', act.length, 'Schedulers')}${mini('usage', (up == null ? '–' : up + '%'), 'Usage')}</div>`;
+  <div class="row" style="gap:8px">${mini('alerts', a.length, 'Problems', a.length ? 'var(--warn)' : 'var(--ok)', 0)}${mini('alerts', (DATA.posted || []).filter(e => (e.at || '').slice(0, 10) === todayIso()).length, 'Posted today', '', 1)}${mini('usage', (up == null ? '–' : up + '%'), 'Usage')}</div>`;
 }
 
 function viewToday() {
@@ -322,7 +322,7 @@ function viewAlerts() {
   let h = `<div class="seg">${[`Needs you${a.length ? ' · ' + a.length : ''}`, `Posted${nNew ? ' · ' + nNew + ' new' : ''}`].map((x, i) => `<button class="${i === ALERT_SEG ? 'on' : ''}" data-aseg="${i}">${x}</button>`).join('')}</div>`;
   if (ALERT_SEG === 0) {
     if (!a.length) return h + `<div class="hero"><div class="big"><span class="dot" style="background:var(--ok)"></span>Nothing needs you</div><div class="sub">No blocked, failed or missed runs.</div></div>`;
-    return h + a.map(x => `<div class="card alert ${x.level}"><div class="row"><span class="t grow">${esc(x.task)}</span><span class="s">${ago(x.at)}</span></div><div style="margin-top:4px">${esc(x.text)}</div></div>`).join('');
+    return h + a.map(x => `<div class="card alert ${x.level}"><div class="row"><span class="t grow">${esc(x.task.split(/[:(]| \d\d:/)[0].trim())}</span><span class="s">${ago(x.at)}</span></div><div style="margin-top:4px">${esc(plain(x.text))}</div></div>`).join('');
   }
   const groups = postedGroups(), seen = seenAt();
   if (!groups.length) return h + '<div class="empty">Nothing posted yet</div>';
@@ -617,7 +617,7 @@ function bindAway() {
 function noteCard() {
   const n = DATA.note || {}; if (!n.md) return '';
   return `<div class="card" style="padding:13px 16px;margin-bottom:8px;border:1px solid #5cd0f544"><div class="row"><span class="grow" style="font-weight:700;font-size:16px;color:#5cd0f5">Relay says</span><span class="s">${n.at ? ago(n.at) : ''}</span></div>
-    ${n.md.split('\n').map(l => l.replace(/^[-*•]\s*/, '').trim()).filter(l => l && !l.startsWith('#')).slice(0, 6).map(l => `<div class="s" style="margin-top:5px;color:var(--text)">• ${esc(l)}</div>`).join('')}</div>`;
+    ${n.md.split('\n').map(l => l.replace(/^[-*•]\s*/, '').trim()).filter(l => l && !l.startsWith('#')).slice(0, 4).map(l => `<div class="s" style="margin-top:5px;color:var(--text)">• ${esc(l)}</div>`).join('')}</div>`;
 }
 async function sendNote(obj) {
   if (!PASS) { toast('Unlock Relay first'); return false; }
@@ -641,6 +641,29 @@ function viewMsg() {
 function bindMsg() {
   const b = $('#msg-send'); if (!b) return;
   b.onclick = async () => { const t = $('#msg-text').value.trim(); if (!t) return toast('Write a line first'); if (await sendNote({type: 'msg', text: t, at: new Date().toISOString()})) { localStorage.setItem('relay-msg-sent', t); render(); } };
+}
+// ---------- minimal Schedulers + Critics ----------
+const plain = t => String(t || '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
+function viewSchedMin() {
+  const S = (DATA.schedulers || []).filter(s => s.enabled);
+  const off = (DATA.schedulers || []).filter(s => !s.enabled).length;
+  const ST2 = {completed: ['ran fine', 'var(--ok)'], review_ready: ['ran fine', 'var(--ok)'], running: ['running now', '#5cd0f5'], blocked: ['needs you', 'var(--warn)'], needs_input: ['needs you', 'var(--warn)'], failed: ['failed', 'var(--bad)'], stopped: ['stopped', 'var(--warn)']};
+  return `<div class="hero" style="padding-top:8px"><div class="big">${S.length} schedulers</div><div class="sub">They only check, learn and report. None of them posts.</div></div>` +
+    S.map(s => { const r = (s.runs || [])[0], [lab, col] = r ? (ST2[r.status] || [r.status, 'var(--warn)']) : ['not run yet', '#8592ab'];
+      const why = r && ['blocked', 'needs_input', 'failed'].includes(r.status) ? plain(r.needs || r.detail || r.summary) : '';
+      return `<div class="card" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="dot" style="background:${col}"></span><span class="grow" style="font-weight:700;font-size:16px">${esc(s.title.split(/[:(]| \d\d:/)[0].trim())}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${lab}</span></div>
+        <div class="s" style="margin:4px 0 0 18px">• Runs ${esc(s.schedule || '')}</div>
+        <div class="s" style="margin:4px 0 0 18px">• Last ${r ? ago(r.at) : 'never'}${s.next ? ' · next ' + hm(s.next) : ''}</div>
+        ${why ? `<div class="s" style="margin:4px 0 0 18px;color:#fbbf24">• ${esc(why.slice(0, 140))}</div>` : ''}</div>`; }).join('') +
+    (off ? `<div class="s" style="text-align:center;margin-top:6px">${off} paused</div>` : '');
+}
+function viewCriticsMin() {
+  const c = DATA.critics || {}, cards = c.cards || [];
+  if (!cards.length) return viewCritics();
+  const vc = v => /^learning/i.test(v) ? 'var(--ok)' : /no data/i.test(v) ? '#8592ab' : 'var(--warn)';
+  return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div>` + cards.map(k => `<div class="card" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="dot" style="background:${vc(k.verdict)}"></span><span class="grow" style="font-weight:700;font-size:16px">${esc(k.name)}</span><span style="font-size:12.5px;font-weight:600;color:${vc(k.verdict)}">${esc(k.verdict)}</span></div>
+    ${k.points.map(([h, t]) => `<div class="s" style="margin:5px 0 0 18px">• <span style="color:var(--text)">${esc(h.replace(/\?$/, ''))}:</span> ${esc(plain(t))}</div>`).join('')}</div>`).join('') +
+    `<details class="card"><summary><span class="t" style="font-size:15px">Full notes</span></summary><div class="md" style="margin-top:10px">${md(c.md)}</div></details>`;
 }
 function coverageCard() {
   const c = DATA.coverage || []; if (!c.length) return '';
@@ -703,23 +726,23 @@ function viewCritics() {
   return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div><div class="card md">${md(c.md)}</div>`;
 }
 
-const PAGES = {msg: 'Message Relay', home: 'Relay', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Calendar', away: 'Away days'};
+const PAGES = {msg: 'Message Relay', home: 'Relay', today: 'Today', alerts: 'Problems and posts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Calendar', away: 'Away days'};
 function render() {
   if (!DATA) return;
-  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'critics', title:'Critics', icon:'today'}, {id:'social', title:'Social', icon:'social'}];
+  const nav = [{id:'home', title:'Home', icon:'home'}, {id:'plan', title:'Calendar', icon:'plan'}, {id:'critics', title:'Critics', icon:'today'}, {id:'sched', title:'Schedulers', icon:'alerts'}];
   const parts = TAB.split('/'), tab = null;
   if (!PAGES[parts[0]]) TAB = 'home';
   const alerts = (DATA.alerts || []).length;
-  const navOn = ['sched', 'usage', 'away', 'msg'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
+  const navOn = ['home', 'plan', 'critics', 'sched'].includes(TAB) ? TAB : 'home';
   $('#nav').innerHTML = nav.map(t => `<a href="#${t.id}" class="${t.id === navOn ? 'on' : ''}">${svg(t.icon)}${esc(t.title)}${t.id === 'alerts' && (alerts + unseenPosts()) ? `<i>${alerts + unseenPosts()}</i>` : ''}</a>`).join('');
   const sp = TAB.split('/'), pg = (DATA.social || []).find(p => p.id === sp[1]), pl = pg?.platforms.find(x => x.id === sp[2]);
   $('#title').textContent = pl ? pl.title : pg ? pg.title : PAGES[sp[0]];
-  $('#back').hidden = !(['sched', 'usage', 'plan', 'away', 'msg'].includes(TAB) || sp.length > 1);
+  $('#back').hidden = !(['usage', 'away', 'msg', 'alerts', 'today'].includes(TAB) || sp.length > 1);
   const age = (Date.now() - D(DATA.generatedAt)) / 60000;
   const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
-  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'away' ? viewAway() : TAB === 'msg' ? viewMsg() : TAB === 'critics' ? viewCritics() : viewSocial(TAB.split('/'));
+  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSchedMin() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'away' ? viewAway() : TAB === 'msg' ? viewMsg() : TAB === 'critics' ? viewCriticsMin() : viewSocial(TAB.split('/'));
   bindAway(); bindMsg();
   main.querySelectorAll('[data-aseg]').forEach(b => b.onclick = () => { ALERT_SEG = +b.dataset.aseg; render(); if (ALERT_SEG === 1) setTimeout(() => { localStorage.setItem('pulse-seen-posts', (DATA.posted || [])[0]?.at || ''); }, 4000); });
   const nb = document.getElementById('notif-on'); if (nb) nb.onclick = async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Phone alerts on' : 'Alerts not allowed'); render(); };
@@ -857,7 +880,7 @@ $('#refresh').onclick = async () => {
   toast(DATA.generatedAt !== before ? 'New data loaded ✓' : `Up to date. Your Mac last updated it ${ago(DATA.generatedAt)}; next update after the ${when} run.`);
 };
 $('#lockbtn').onclick = openSheet;
-$('#back').onclick = () => { const p = TAB.split('/'); location.hash = TAB === 'plan' ? 'social' : p.length > 1 ? p.slice(0, -1).join('/') : 'home'; };
+$('#back').onclick = () => { const p = TAB.split('/'); location.hash = p.length > 1 ? p.slice(0, -1).join('/') : 'home'; };
 $('#sheetx').onclick = () => $('#sheet').hidden = true;
 addEventListener('hashchange', () => { TAB = location.hash.slice(1) || 'home'; render(); scrollTo(0, 0); });
 document.addEventListener('visibilitychange', () => {
