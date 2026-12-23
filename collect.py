@@ -1050,8 +1050,28 @@ def alerts(scheds, usage):
     return out
 
 
+def coverage(plan):
+    """Per page: how many days from today are fully scheduled, and the first gap."""
+    out = []
+    for key, name in (("reeldash", "ReelDash"), ("daybyte", "DayByte"), ("ct", "Continued Tomorrow"), ("kids", "Mishti & Dadi")):
+        days, gap, last = 0, "", ""
+        for e in plan:
+            slots = e.get(key) or []
+            bad = [s for s in slots if s["state"] not in ("scheduled", "posted")]
+            if slots and not bad:
+                last = e["date"]
+            if bad and not gap:
+                gap = f'{e["date"]} {bad[0]["time"]}'.strip()
+            if key == "ct" and not slots and last and not gap and e["date"] > last:
+                gap = e["date"] + " no story yet"
+            if not gap:
+                days += 1
+        out.append({"page": name, "days": days, "of": len(plan), "until": last, "gap": gap})
+    return out
+
+
 def collect_critics():
-    """Daily critic summary written by the 17:13 task (reeldash/reviews/CRITIC-SUMMARY.md)."""
+    """Daily critic summary written by the 12:30 critics task (reeldash/reviews/CRITIC-SUMMARY.md)."""
     p = os.path.join(IG, "reviews/CRITIC-SUMMARY.md")
     if not os.path.exists(p):
         return {"md": "", "asOf": ""}
@@ -1073,8 +1093,10 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    return {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": (lambda p: (write_tracker(p), p)[1])(plan5()), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
+    d = {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": (lambda p: (write_tracker(p), p)[1])(plan5()), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs, "critics": collect_critics()}
+    d["coverage"] = coverage(d["plan5"])
+    return d
 
 
 # ---------- encrypt + push ----------

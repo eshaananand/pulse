@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -265,6 +265,7 @@ function viewHome() {
     ${DATA.check ? `<div class="sub" style="color:${DATA.check.startsWith('All good') ? 'var(--ok)' : 'var(--warn)'}">${esc(DATA.check)}</div>` : ''}
   </div>
   ${approvals()}
+  ${coverageCard()}
   <a class="tile" href="#sched"><div class="num">${act.length}</div><div><div class="lab">Schedulers</div><div class="s">${running ? running + ' running now' : 'active'}</div></div><span class="chev">›</span></a>
   <a class="tile" href="#alerts"><div class="num" style="color:${a.length ? 'var(--warn)' : 'var(--ok)'}">${a.length}</div><div><div class="lab">Problems</div><div class="s">${a.length ? esc(a[0].text).slice(0, 48) + (a[0].text.length > 48 ? '…' : '') : 'nothing blocked or missed'}</div></div><span class="chev">›</span></a>
   <a class="tile" href="#usage">${ring(up)}<div><div class="lab">Claude usage</div><div class="s">${u ? uw().filter(w => /weekly/i.test(w.label)).map(w => `${shortLabel(w.label)} ${100 - (w.used || 0)}% left`).join(' · ') : 'no data yet'}</div></div><span class="chev">›</span></a>`;
@@ -537,6 +538,15 @@ function approvals() {
   return `<div class="card" style="border:1px solid #fbbf2466"><div class="t" style="font-size:17px;color:#fbbf24">Needs your OK</div>${names.map(n => `<div style="margin-top:12px"><div class="row"><span class="grow" style="font-weight:600">${esc(n)}</span><span class="s">${by[n].length} video${by[n].length > 1 ? 's' : ''}</span></div>
     ${by[n].map(([d, x]) => `<div class="s" style="margin-top:4px">${day(d)}, ${esc(x.time)}${x.title ? ' · ' + esc(x.title) : ''}</div>`).join('')}<div class="s" style="margin-top:4px;color:#fbbf24">Approve in chat: ${esc(CHAT[n])}</div></div>`).join('')}</div>`;
 }
+function coverageCard() {
+  const c = DATA.coverage || []; if (!c.length) return '';
+  const day = iso => new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString([], {day: 'numeric', month: 'short'});
+  return `<a class="card" href="#plan" style="display:block;text-decoration:none;color:inherit"><div class="t" style="font-size:17px">Scheduled ahead</div>${c.map(p => {
+    const col = p.days >= p.of ? 'var(--ok)' : p.days >= 3 ? 'var(--ok)' : p.days >= 1 ? 'var(--warn)' : 'var(--bad)';
+    const txt = p.days >= p.of ? `all ${p.of} days` : `${p.days} day${p.days === 1 ? '' : 's'}`;
+    return `<div class="row" style="margin-top:10px"><span class="dot" style="background:${col}"></span><span class="grow" style="font-weight:600">${esc(p.page)}</span><span class="s">${txt}</span></div>${p.gap ? `<div class="s" style="margin:2px 0 0 18px">first gap: ${day(p.gap)}${esc(p.gap.slice(10))}</div>` : ''}`;
+  }).join('')}<div class="s" style="margin-top:10px">Goal: 7 days, never under 3. Tap for the day-by-day plan.</div></a>`;
+}
 function viewPlan() {
   const P = DATA.plan5 || [];
   if (!P.length) return '<div class="empty">No plan data yet</div>';
@@ -585,7 +595,7 @@ function viewSocial(parts) {
 
 function viewCritics() {
   const c = DATA.critics || {};
-  if (!c.md) return '<div class="empty">No critic summary yet. It is written every day at about 17:13 and shows here after the next push.</div>';
+  if (!c.md) return '<div class="empty">No critic summary yet. It is written every day at about 12:30 and shows here after the next push.</div>';
   return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div><div class="card md">${md(c.md)}</div>`;
 }
 
