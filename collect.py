@@ -235,7 +235,7 @@ def collect_usage():
     try:
         u = json.load(open(os.path.join(ROOT, "usage.json")))
         live = {"at": u["at"], "plan": u.get("plan"), "windows": [
-            {"label": w["label"], "used": w.get("percentUsed"), "resetsAt": w.get("resetsAt")} for w in u.get("windows", [])]}
+            {"label": w["label"], "used": w.get("percentUsed", w.get("used")), "resetsAt": w.get("resetsAt")} for w in u.get("windows", [])]}
         if not hist or parse_iso(live["at"]) >= parse_iso(hist["at"]):
             return live
     except Exception:
