@@ -1055,6 +1055,23 @@ def away_load():
         return {"ranges": [], "at": "", "source": ""}
 
 
+INBOX_FILE = os.path.join(os.path.dirname(ROOT), "RELAY-INBOX.json")  # owner's messages from the phone
+NOTE_FILE = os.path.join(os.path.dirname(ROOT), "RELAY-NOTE.md")      # Relay's short note to the owner
+
+
+def inbox_load():
+    try:
+        return json.load(open(INBOX_FILE))
+    except (OSError, ValueError):
+        return []
+
+
+def relay_note():
+    if not os.path.exists(NOTE_FILE):
+        return {"md": "", "at": ""}
+    return {"md": read(NOTE_FILE)[:1500], "at": dt.datetime.fromtimestamp(os.path.getmtime(NOTE_FILE)).astimezone().isoformat()}
+
+
 def plan_days():
     """At least 7 days; longer while later days have videos, or cover days the Mac is off (plus 3)."""
     p, keep, ranges = plan5(), 7, away_load()["ranges"]
@@ -1096,6 +1113,12 @@ def sync_away():
         except Exception:
             continue  # not ours: leave it alone
         ranges = [[a, b] for a, b in obj.get("ranges", []) if iso.match(a) and iso.match(b) and a <= b][:12]
+        if obj.get("type") == "msg" and str(obj.get("text", "")).strip():
+            box = inbox_load()
+            if str(obj.get("at", "")) not in {m["at"] for m in box}:
+                box.append({"at": str(obj.get("at", "")), "text": str(obj["text"]).strip()[:600], "seen": False})
+                json.dump(box[-40:], open(INBOX_FILE, "w"), ensure_ascii=False, indent=1)
+                got += 1
         if obj.get("type") == "away" and str(obj.get("at", "")) > cur["at"]:
             cur = {"ranges": sorted(ranges), "at": str(obj["at"]), "source": "phone"}
             json.dump(cur, open(AWAY_FILE, "w"), indent=1)
@@ -1154,6 +1177,8 @@ def build():
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs, "critics": collect_critics()}
     d["coverage"] = coverage(d["plan5"])
     d["away"] = away_load()
+    d["note"] = relay_note()
+    d["inbox"] = inbox_load()[-5:]
     return d
 
 

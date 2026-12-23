@@ -8,11 +8,11 @@
 <meta name="theme-color" content="#0b1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Pulse">
+<meta name="apple-mobile-web-app-title" content="Relay">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="icon-192.png">
-<title>Pulse</title>
+<title>Relay</title>
 <style>
 :root{--bg:#0a0f1a;--card:#121a2a;--card2:#1a2438;--line:rgba(255,255,255,.07);--text:#eef2f8;--mute:#8592ab;--accent:#5cd0f5;--ok:#34d399;--warn:#fbbf24;--bad:#fb7185;--run:#a78bfa}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -108,7 +108,7 @@ a{color:var(--accent)}
 <body>
 <div id="lock" hidden>
   <div style="font-size:40px">📡</div>
-  <h1 style="margin:6px 0 0">Pulse</h1>
+  <h1 style="margin:6px 0 0">Relay</h1>
   <div id="pwbox">
     <div class="s">Enter your passphrase once. It stays on this phone.</div>
     <input id="pass" type="password" autocomplete="current-password" placeholder="passphrase">
@@ -121,7 +121,7 @@ a{color:var(--accent)}
   </div>
   <div id="lockerr" class="s" style="color:var(--bad);margin-top:10px"></div>
 </div>
-<header><h1><button id="back" hidden aria-label="Back">‹</button><span id="title">Pulse</span></h1><div id="fresh"></div><button id="refresh" class="ib" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button><button id="lockbtn" class="ib" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
+<header><h1><button id="back" hidden aria-label="Back">‹</button><span id="title">Relay</span></h1><div id="fresh"></div><button id="refresh" class="ib" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg></button><button id="lockbtn" class="ib" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></header>
 <div id="sheet" hidden><div class="sheetin">
   <div class="row"><b class="grow">Settings</b><button id="sheetx">✕</button></div>
   <div id="sheetbody"></div>
@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -274,7 +274,10 @@ function viewHome() {
   <div class="hero" style="padding-bottom:10px">
     <div class="big"><span class="dot" style="background:${okTotal || a.length ? 'var(--warn)' : 'var(--ok)'}"></span>${okTotal ? okTotal + ' video' + (okTotal > 1 ? 's need' : ' needs') + ' your OK' : a.length ? a.length + (a.length > 1 ? ' problems' : ' problem') : 'All good'}</div>
   </div>
+  ${noteCard()}
   ${cards}
+  <a class="card" href="#msg" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="grow" style="font-weight:700;font-size:16px">Message Relay</span><span class="chev">›</span></div>
+    <div class="s" style="margin-top:4px">${(DATA.inbox || []).some(m => !m.seen) ? 'Relay has your message, not read yet' : 'Tell me a change of plan in one line'}</div></a>
   <a class="card" href="#away" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="grow" style="font-weight:700;font-size:16px">Away days</span><span class="chev">›</span></div>
     <div class="s" style="margin-top:4px">${aw.length ? aw.map(rtxt).join(' · ') : 'None set. Tap to add.'}</div></a>
   <div class="row" style="gap:8px">${mini('alerts', a.length, 'Problems', a.length ? 'var(--warn)' : 'var(--ok)')}${mini('sched', act.length, 'Schedulers')}${mini('usage', (up == null ? '–' : up + '%'), 'Usage')}</div>`;
@@ -600,7 +603,7 @@ function bindAway() {
   $('#main').querySelectorAll('[data-awdel]').forEach(b => b.onclick = () => { AWAY.splice(+b.dataset.awdel, 1); save(); });
   const add = $('#aw-add'); if (add) add.onclick = () => { const a = $('#aw-from').value, b = $('#aw-to').value || a; if (!a) return toast('Pick the first day'); if (b < a) return toast('The last day is before the first'); AWAY.push([a, b]); save(); };
   const send = $('#aw-send'); if (send) send.onclick = async () => {
-    if (!PASS) return toast('Unlock Pulse first');
+    if (!PASS) return toast('Unlock Relay first');
     const w = window.open('', '_blank');
     try {
       const body = await encryptNote({type: 'away', ranges: AWAY, at: new Date().toISOString()});
@@ -609,6 +612,35 @@ function bindAway() {
       localStorage.setItem('pulse-away-sent', JSON.stringify(AWAY)); render();
     } catch (e) { if (w) w.close(); toast('Could not lock the note'); }
   };
+}
+// ---------- Relay <-> owner ----------
+function noteCard() {
+  const n = DATA.note || {}; if (!n.md) return '';
+  return `<div class="card" style="padding:13px 16px;margin-bottom:8px;border:1px solid #5cd0f544"><div class="row"><span class="grow" style="font-weight:700;font-size:16px;color:#5cd0f5">Relay says</span><span class="s">${n.at ? ago(n.at) : ''}</span></div>
+    ${n.md.split('\n').map(l => l.replace(/^[-*•]\s*/, '').trim()).filter(l => l && !l.startsWith('#')).slice(0, 6).map(l => `<div class="s" style="margin-top:5px;color:var(--text)">• ${esc(l)}</div>`).join('')}</div>`;
+}
+async function sendNote(obj) {
+  if (!PASS) { toast('Unlock Relay first'); return false; }
+  const w = window.open('', '_blank');
+  try {
+    const url = 'https://github.com/eshaananand/pulse/issues/new?title=pulse-note&body=' + encodeURIComponent(await encryptNote(obj));
+    if (w) w.location = url; else location.href = url;
+    return true;
+  } catch (e) { if (w) w.close(); toast('Could not lock the note'); return false; }
+}
+function viewMsg() {
+  const box = (DATA.inbox || []).slice().reverse(), last = localStorage.getItem('relay-msg-sent') || '';
+  const pending = last && !box.some(m => m.text === last);
+  return `<div class="hero" style="padding-top:8px"><div class="s">A line from you to Relay</div><div class="sub">For plans and changes: dates, pace, topics, what to stop. Approving videos still happens in each page's chat.</div></div>
+  <div class="card"><textarea id="msg-text" rows="4" maxlength="500" placeholder="e.g. No ReelDash on 1 Jan. Start the next story on 8 Jan." style="width:100%;box-sizing:border-box;background:var(--bg,#0b1220);color:inherit;border:1px solid #ffffff22;border-radius:12px;padding:12px;font:inherit;resize:vertical"></textarea>
+    <button id="msg-send" style="border:0;border-radius:14px;padding:12px 16px;font:inherit;font-weight:600;background:#34d399;color:#04130c;width:100%;margin-top:10px">Send to Relay</button>
+    <div class="s" style="margin-top:8px">GitHub opens with a locked note. Tap "Create" there and come back. I read it the next time the Mac is on.</div></div>
+  ${pending ? `<div class="card"><div class="row"><span class="dot" style="background:var(--warn)"></span><span class="grow" style="font-weight:600">Sent, not received yet</span></div><div class="s" style="margin-top:6px">${esc(last)}</div></div>` : ''}
+  ${box.map(m => `<div class="card" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="dot" style="background:${m.seen ? 'var(--ok)' : 'var(--warn)'}"></span><span class="grow s">${m.seen ? 'Read by Relay' : 'Received, not read yet'}</span><span class="s">${m.at ? ago(m.at) : ''}</span></div><div style="margin-top:6px">${esc(m.text)}</div></div>`).join('')}`;
+}
+function bindMsg() {
+  const b = $('#msg-send'); if (!b) return;
+  b.onclick = async () => { const t = $('#msg-text').value.trim(); if (!t) return toast('Write a line first'); if (await sendNote({type: 'msg', text: t, at: new Date().toISOString()})) { localStorage.setItem('relay-msg-sent', t); render(); } };
 }
 function coverageCard() {
   const c = DATA.coverage || []; if (!c.length) return '';
@@ -671,24 +703,24 @@ function viewCritics() {
   return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div><div class="card md">${md(c.md)}</div>`;
 }
 
-const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Calendar', away: 'Away days'};
+const PAGES = {msg: 'Message Relay', home: 'Relay', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Calendar', away: 'Away days'};
 function render() {
   if (!DATA) return;
   const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'critics', title:'Critics', icon:'today'}, {id:'social', title:'Social', icon:'social'}];
   const parts = TAB.split('/'), tab = null;
   if (!PAGES[parts[0]]) TAB = 'home';
   const alerts = (DATA.alerts || []).length;
-  const navOn = ['sched', 'usage', 'away'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
+  const navOn = ['sched', 'usage', 'away', 'msg'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
   $('#nav').innerHTML = nav.map(t => `<a href="#${t.id}" class="${t.id === navOn ? 'on' : ''}">${svg(t.icon)}${esc(t.title)}${t.id === 'alerts' && (alerts + unseenPosts()) ? `<i>${alerts + unseenPosts()}</i>` : ''}</a>`).join('');
   const sp = TAB.split('/'), pg = (DATA.social || []).find(p => p.id === sp[1]), pl = pg?.platforms.find(x => x.id === sp[2]);
   $('#title').textContent = pl ? pl.title : pg ? pg.title : PAGES[sp[0]];
-  $('#back').hidden = !(['sched', 'usage', 'plan', 'away'].includes(TAB) || sp.length > 1);
+  $('#back').hidden = !(['sched', 'usage', 'plan', 'away', 'msg'].includes(TAB) || sp.length > 1);
   const age = (Date.now() - D(DATA.generatedAt)) / 60000;
   const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
-  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'away' ? viewAway() : TAB === 'critics' ? viewCritics() : viewSocial(TAB.split('/'));
-  bindAway();
+  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'away' ? viewAway() : TAB === 'msg' ? viewMsg() : TAB === 'critics' ? viewCritics() : viewSocial(TAB.split('/'));
+  bindAway(); bindMsg();
   main.querySelectorAll('[data-aseg]').forEach(b => b.onclick = () => { ALERT_SEG = +b.dataset.aseg; render(); if (ALERT_SEG === 1) setTimeout(() => { localStorage.setItem('pulse-seen-posts', (DATA.posted || [])[0]?.at || ''); }, 4000); });
   const nb = document.getElementById('notif-on'); if (nb) nb.onclick = async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Phone alerts on' : 'Alerts not allowed'); render(); };
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SCHED_VIEW = b.dataset.view; localStorage.setItem('pulse-sched-view', SCHED_VIEW); render(); });
@@ -772,7 +804,7 @@ async function openSheet() {
     <div class="lbl" style="margin-top:12px">Security</div><div class="s" style="margin-top:4px">Face ID / fingerprint lock (optional): <b style="color:var(--text)">${on ? 'On' + (bioCfg().mode === 'prf' ? ' (passphrase sealed by biometrics)' : '') : 'Off'}</b></div>
     ${on ? '<button class="btn" id="s-lock">🔒 Lock now</button><button class="btn" id="s-off">Turn off Face ID / fingerprint lock</button>'
          : avail ? '<button class="btn" id="s-on" style="background:var(--accent);color:#04121c;font-weight:700">Turn on Face ID / fingerprint lock</button>'
-                 : '<div class="s" style="margin-top:8px">This browser has no Face ID / fingerprint support. Open Pulse from your home screen on the phone.</div>'}
+                 : '<div class="s" style="margin-top:8px">This browser has no Face ID / fingerprint support. Open Relay from your home screen on the phone.</div>'}
     <div class="s" style="margin-top:8px">Locks again when you leave the app for more than 1 minute.</div>
     <button class="btn" id="s-forget" style="color:var(--bad)">Forget passphrase on this phone</button>`;
   $('#sheet').hidden = false;
