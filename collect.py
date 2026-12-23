@@ -1036,6 +1036,9 @@ def alerts(scheds, usage):
                         "text": last["needs"] or last["detail"] or last["summary"] or last["status"], "at": last["at"]})
         for m in s["missed"]:
             out.append({"level": "warn", "task": s["title"], "text": "Missed run (Mac asleep or app closed?)", "at": m})
+    for x in post_issues():
+        out.append({"level": "bad", "task": f'{x.get("page", "")} {x.get("date", "")} {x.get("time", "")}',
+                    "text": x.get("text") or "Scheduled but not found on " + x.get("platform", "the platform"), "at": x.get("found") or dt.datetime.now().astimezone().isoformat()})
     if usage:
         for w in usage.get("windows", []):
             v = w.get("used") or 0
@@ -1072,9 +1075,30 @@ def relay_note():
     return {"md": read(NOTE_FILE)[:1500], "at": dt.datetime.fromtimestamp(os.path.getmtime(NOTE_FILE)).astimezone().isoformat()}
 
 
+ISSUES_FILE = os.path.join(os.path.dirname(ROOT), "POST-ISSUES.json")  # written by the daily check
+
+
+def post_issues():
+    """Scheduled videos the daily check could not find on the platform. Entries older than 3 days are ignored."""
+    try:
+        lim = (dt.date.today() - dt.timedelta(days=3)).isoformat()
+        return [x for x in json.load(open(ISSUES_FILE)) if x.get("date", "") >= lim]
+    except (OSError, ValueError):
+        return []
+
+
 def plan_days():
     """At least 7 days; longer while later days have videos, or cover days the Mac is off (plus 3)."""
     p, keep, ranges = plan5(), 7, away_load()["ranges"]
+    now, bad = dt.datetime.now(), {(x.get("page"), x.get("date"), x.get("time")): x for x in post_issues()}
+    names = {"reeldash": "ReelDash", "daybyte": "DayByte", "ct": "Continued Tomorrow", "kids": "Mishti & Dadi"}
+    for e in p:  # a scheduled video whose time has passed was posted by the platform itself,
+        for k, nm in names.items():  # unless the daily check found it missing (POST-ISSUES.json)
+            for s in e.get(k) or []:
+                if (nm, e["date"], s["time"]) in bad:
+                    s["state"], s["note"] = "late", bad[(nm, e["date"], s["time"])].get("text", "")[:80]
+                elif s["state"] == "scheduled" and dt.datetime.fromisoformat(f'{e["date"]}T{s["time"]}:00') <= now:
+                    s["state"] = "posted"
     for i, e in enumerate(p):
         e["away"] = any(a <= e["date"] <= b for a, b in ranges)
         if e["away"]:

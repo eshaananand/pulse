@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 26;
+const APP_VERSION = 27;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -642,6 +642,17 @@ function bindMsg() {
   const b = $('#msg-send'); if (!b) return;
   b.onclick = async () => { const t = $('#msg-text').value.trim(); if (!t) return toast('Write a line first'); if (await sendNote({type: 'msg', text: t, at: new Date().toISOString()})) { localStorage.setItem('relay-msg-sent', t); render(); } };
 }
+// a scheduled video whose time has passed was posted by the platform itself (also true while the Mac is off)
+function autoPosted() {
+  const now = Date.now();
+  (DATA.plan5 || []).forEach(d => [d.reeldash, d.daybyte, d.ct || [], d.kids || []].forEach(l => l.forEach(x => { if (x.state === 'scheduled' && new Date(d.date + 'T' + x.time + ':00') <= now) x.state = 'posted'; })));
+}
+// show every clock time as 1 PM / 10:30 AM
+function clock12(root) {
+  const re = /(^|[^\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?!\s?[ap]\.?m)/gi;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) if (re.test(n.nodeValue)) { re.lastIndex = 0; n.nodeValue = n.nodeValue.replace(re, (_, pre, h, m) => { h = +h; return pre + ((h % 12) || 12) + (m === '00' ? '' : ':' + m) + (h < 12 ? ' AM' : ' PM'); }); } else re.lastIndex = 0;
+}
 // ---------- minimal Schedulers + Critics ----------
 const plain = t => String(t || '').replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim();
 function viewSchedMin() {
@@ -742,7 +753,9 @@ function render() {
   const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
+  autoPosted();
   main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSchedMin() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'away' ? viewAway() : TAB === 'msg' ? viewMsg() : TAB === 'critics' ? viewCriticsMin() : viewSocial(TAB.split('/'));
+  clock12(main);
   bindAway(); bindMsg();
   main.querySelectorAll('[data-aseg]').forEach(b => b.onclick = () => { ALERT_SEG = +b.dataset.aseg; render(); if (ALERT_SEG === 1) setTimeout(() => { localStorage.setItem('pulse-seen-posts', (DATA.posted || [])[0]?.at || ''); }, 4000); });
   const nb = document.getElementById('notif-on'); if (nb) nb.onclick = async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Phone alerts on' : 'Alerts not allowed'); render(); };
