@@ -427,6 +427,14 @@ SLOT_NUM = {"10am": 1, "10:00": 1, "3pm": 2, "15:00": 2, "7pm": 3, "19:00": 3, "
 NEW_TIMES = dt.date(2026, 12, 22)  # owner timetable: everything done by 18:00
 
 
+# Holiday pace (channel plan of 23 Dec 2026): ReelDash 10:00 + 18:00, DayByte 16:00 only
+HOLIDAY = (dt.date(2026, 12, 28), dt.date(2027, 1, 7))
+
+
+def holiday(d):
+    return HOLIDAY[0] <= d <= HOLIDAY[1]
+
+
 def rd_times(d):
     return ("10:00", "14:00", "18:00") if d >= NEW_TIMES else ("10:00", "15:00", "19:00")
 
@@ -565,6 +573,8 @@ def daybyte_social():
     for k in sorted(planned):
         if k > done and len(up) < 6:
             for i, t in enumerate(planned[k]):
+                if i == 0 and holiday(DAYBYTE_START + dt.timedelta(days=k)):
+                    continue
                 up.append({"id": f"Day {k} {'AB'[i]}", "when": dlabel(DAYBYTE_START + dt.timedelta(days=k)) + ", " + db_times(DAYBYTE_START + dt.timedelta(days=k))[i], "title": t, "status": "planned"})
     report = read(os.path.join(TECH, "content/REPORT.md"))
     plats = []
@@ -643,7 +653,7 @@ def kids_eps():
         if vid:
             state = "posted"
         elif files:
-            state = "late" if dt.datetime.combine(d, dt.time(17)) < dt.datetime.now() else "ready"
+            state = "late" if dt.datetime.combine(d, dt.time(17)) < dt.datetime.now() else "waiting"
         else:
             state = "missing"
         if state != "posted" and _kids_led().get(f"kids:yt:ep{ep:02d}") in ("scheduled", "scheduled-done"):
@@ -659,7 +669,7 @@ def kids_social():
     posted = [e for e in eps if e["state"] == "posted"]
     up = [e for e in eps if e["state"] != "posted" and e["date"] >= dt.date.today() - dt.timedelta(days=2)]
     views = sum(e["vid"]["views"] for e in posted)
-    st_txt = {"scheduled": "scheduled", "ready": "made, not on YouTube yet", "late": "not on YouTube yet", "missing": "not made"}
+    st_txt = {"scheduled": "scheduled", "waiting": "needs your OK", "ready": "made, not on YouTube yet", "late": "not on YouTube yet", "missing": "not made"}
     return {"id": "kids", "title": "Mishti & Dadi", "sub": "Kids · Mon, Wed, Fri, Sat",
             "platforms": [{"id": "youtube", "title": "YouTube", "handle": "@MishtiAndDadi",
                            "kpis": [{"label": "Posted", "value": len(posted)}, {"label": "To post", "value": len(up)},
@@ -751,6 +761,8 @@ def posted_events(social):
             continue
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
         for i, ttl in enumerate(titles[:2]):
+            if holiday(go) and len(titles) == 1:
+                i = 1
             hhmm = db_times(go)[i]
             if go == dt.date.today() and dt.datetime.now().strftime("%H:%M") < hhmm:
                 continue
@@ -903,7 +915,7 @@ def plan5():
                 st = "posted" if len(done) == 2 else "partial" if done else slot_state(r.get("status"), r.get("Instagram", ""), r.get("YouTube", ""), slot_dt < now)
                 entry["reeldash"].append({"time": hhmm, "id": r["id"], "title": r.get("topic / format", "")[:70], "state": st,
                                           "note": ("only on " + next(iter(done))) if st == "partial" else ""})
-            else:
+            elif not (holiday(d) and hhmm == "14:00"):
                 entry["reeldash"].append({"time": hhmm, "id": "", "title": "", "state": "missing"})
         for r in rows:  # extra ReelDash slots (e.g. a 12:00 quote reel)
             sl = r.get("slot", "")
@@ -921,13 +933,15 @@ def plan5():
             state = "posted"
         elif re.search(r"SCHEDULED", text):
             state = "ready"
-        elif vids:
+        elif vids and not re.search(r"^Critic:\s*pending", text, re.M | re.I):
             state = "waiting"
         else:
             state = "missing"
         for i, hhmm in enumerate(db_times(d)):
+            if i == 0 and holiday(d):
+                continue
             gone = state == "ready" and dt.datetime.combine(d, dt.time(int(hhmm[:2]))) <= now  # scheduled on the platforms, time passed
-            entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else "", "state": "posted" if gone else state})
+            entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else titles[-1][:70] if titles else "", "state": "posted" if gone else state})
         entry["ct"] = [{"time": p["time"], "id": f"Part {p['part']}", "title": p["title"].split(": ", 1)[-1], "state": p["state"],
                         "note": ("only on " + next(iter(p["links"]))) if p["state"] == "partial" else ""} for p in ct_parts() if p["date"] == d]
         k = kids_ep_on(d)
