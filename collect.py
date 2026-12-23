@@ -736,12 +736,16 @@ def slot_state(status, ig="", yt="", past=False):
     both = (ig + " " + yt).lower()
     if st.startswith("posted") and "to post" not in both and "still to post" not in st:
         return "posted"
-    if "needs-approval" in st or "needs approval" in st or "waiting" in st:
+    if "needs-approval" in st or "needs approval" in st:
         return "waiting"
-    if "approved" in st:
+    if st.startswith("approved"):
         return "late" if past else "ready"
     if any(w in st for w in ("critic", "fix", "draft", "improv", "render", "not made")):
         return "fixing"  # below 90 or not yet scored: not shown to the owner for approval
+    if "waiting" in st:
+        return "waiting"
+    if "approved" in st:
+        return "late" if past else "ready"
     return "waiting"
 
 
