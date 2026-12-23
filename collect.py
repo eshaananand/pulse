@@ -427,7 +427,7 @@ SLOT_NUM = {"10am": 1, "10:00": 1, "3pm": 2, "15:00": 2, "7pm": 3, "19:00": 3, "
 NEW_TIMES = dt.date(2026, 12, 22)  # owner timetable: everything done by 18:00
 
 
-# Holiday pace (channel plan of 23 Dec 2026): ReelDash 10:00 + 18:00, DayByte 16:00 only
+# Holiday pace (owner, 23 Dec 2026): ReelDash 10:00 + 18:00; DayByte and the story stay at two a day
 HOLIDAY = (dt.date(2026, 12, 28), dt.date(2027, 1, 7))
 
 
@@ -573,8 +573,6 @@ def daybyte_social():
     for k in sorted(planned):
         if k > done and len(up) < 6:
             for i, t in enumerate(planned[k]):
-                if i == 0 and holiday(DAYBYTE_START + dt.timedelta(days=k)):
-                    continue
                 up.append({"id": f"Day {k} {'AB'[i]}", "when": dlabel(DAYBYTE_START + dt.timedelta(days=k)) + ", " + db_times(DAYBYTE_START + dt.timedelta(days=k))[i], "title": t, "status": "planned"})
     report = read(os.path.join(TECH, "content/REPORT.md"))
     plats = []
@@ -761,8 +759,6 @@ def posted_events(social):
             continue
         titles = re.findall(r"YOUTUBE TITLE:\s*(.+)", text)
         for i, ttl in enumerate(titles[:2]):
-            if holiday(go) and len(titles) == 1:
-                i = 1
             hhmm = db_times(go)[i]
             if go == dt.date.today() and dt.datetime.now().strftime("%H:%M") < hhmm:
                 continue
@@ -886,7 +882,7 @@ def plan5():
     global KIDS_EPS
     KIDS_EPS = kids_eps()
     now = dt.datetime.now()
-    days = [(now + dt.timedelta(days=i)).date() for i in range(7)]
+    days = [(now + dt.timedelta(days=i)).date() for i in range(21)]
     # ReelDash slots from QUEUE.md (10/14/18 from 22 Dec)
     queue_md = read(os.path.join(IG, "content/QUEUE.md"))
     rows = parse_queue(queue_md)
@@ -938,8 +934,6 @@ def plan5():
         else:
             state = "missing"
         for i, hhmm in enumerate(db_times(d)):
-            if i == 0 and holiday(d):
-                continue
             gone = state == "ready" and dt.datetime.combine(d, dt.time(int(hhmm[:2]))) <= now  # scheduled on the platforms, time passed
             entry["daybyte"].append({"time": hhmm, "id": f"Day {n} {'AB'[i]}", "title": titles[i][:70] if i < len(titles) else titles[-1][:70] if titles else "", "state": "posted" if gone else state})
         entry["ct"] = [{"time": p["time"], "id": f"Part {p['part']}", "title": p["title"].split(": ", 1)[-1], "state": p["state"],
@@ -1050,6 +1044,69 @@ def alerts(scheds, usage):
     return out
 
 
+AWAY_FILE = os.path.join(os.path.dirname(ROOT), "AWAY.json")  # days the Mac is off, set by the owner
+
+
+def away_load():
+    try:
+        a = json.load(open(AWAY_FILE))
+        return {"ranges": [list(r) for r in a.get("ranges", [])], "at": a.get("at", ""), "source": a.get("source", "")}
+    except (OSError, ValueError):
+        return {"ranges": [], "at": "", "source": ""}
+
+
+def plan_days():
+    """At least 7 days; longer while later days have videos, or cover days the Mac is off (plus 3)."""
+    p, keep, ranges = plan5(), 7, away_load()["ranges"]
+    for i, e in enumerate(p):
+        e["away"] = any(a <= e["date"] <= b for a, b in ranges)
+        if e["away"]:
+            keep = max(keep, min(len(p), i + 4))
+        if any(s["state"] != "missing" for k in ("reeldash", "daybyte", "ct", "kids") for s in e.get(k) or []):
+            keep = max(keep, i + 1)
+    return p[:keep]
+
+
+def decrypt(e, passphrase):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    from cryptography.hazmat.primitives import hashes
+    d = base64.b64decode
+    if e.get("kdf") != "PBKDF2-SHA256" or not 100_000 <= int(e["iter"]) <= 2_000_000:
+        raise ValueError("bad envelope")
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=d(e["salt"]), iterations=int(e["iter"])).derive(passphrase.encode())
+    return json.loads(AESGCM(key).decrypt(d(e["iv"]), d(e["ct"]), None))
+
+
+def sync_away():
+    """Phone -> Mac. The phone files a note on the pulse repo, encrypted with the Pulse passphrase.
+    Only a note that decrypts with that passphrase and is newer than what we hold is accepted."""
+    os.environ["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + os.environ.get("PATH", "")
+    r = subprocess.run(["gh", "api", f"repos/{GH_USER}/pulse/issues?state=open&per_page=30"], capture_output=True, text=True, timeout=25)
+    if r.returncode != 0:
+        return "notes: could not read"
+    secret, cur, got = read(os.path.join(ROOT, ".secret")).strip(), away_load(), 0
+    iso = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+    for it in json.loads(r.stdout):
+        if it.get("title") != "pulse-note" or "pull_request" in it:
+            continue
+        m = re.search(r"[A-Za-z0-9+/=]{120,}", it.get("body") or "")
+        try:
+            obj = decrypt(json.loads(base64.b64decode(m.group(0))), secret)
+        except Exception:
+            continue  # not ours: leave it alone
+        ranges = [[a, b] for a, b in obj.get("ranges", []) if iso.match(a) and iso.match(b) and a <= b][:12]
+        if obj.get("type") == "away" and str(obj.get("at", "")) > cur["at"]:
+            cur = {"ranges": sorted(ranges), "at": str(obj["at"]), "source": "phone"}
+            json.dump(cur, open(AWAY_FILE, "w"), indent=1)
+            got += 1
+        tok = subprocess.run(["gh", "auth", "token", "--user", GH_USER], capture_output=True, text=True).stdout.strip()
+        if tok:
+            subprocess.run(["gh", "api", "-X", "PATCH", f"repos/{GH_USER}/pulse/issues/{it['number']}", "-f", "state=closed"],
+                           capture_output=True, text=True, timeout=25, env={**os.environ, "GH_TOKEN": tok})
+    return f"notes: {got} new"
+
+
 def coverage(plan):
     """Per page: how many days from today are fully scheduled, and the first gap."""
     out = []
@@ -1093,9 +1150,10 @@ def build():
             social.append(fn())
         except Exception as e:
             social.append({"id": fn.__name__, "title": fn.__name__, "platforms": [], "error": str(e)})
-    d = {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": (lambda p: (write_tracker(p), p)[1])(plan5()), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
+    d = {"generatedAt": dt.datetime.now().astimezone().isoformat(), "host": os.uname().nodename, "social": social, "plan5": (lambda p: (write_tracker(p), p)[1])(plan_days()), "calendar": calendar7(scheds), "daybyteStart": DAYBYTE_START.isoformat(), "check": "", "posted": posted_events(social),
             "usage": usage, "schedulers": scheds, "alerts": alerts(scheds, usage), "tabs": tabs, "critics": collect_critics()}
     d["coverage"] = coverage(d["plan5"])
+    d["away"] = away_load()
     return d
 
 
@@ -1154,6 +1212,10 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         print("another run in progress"); return
+    try:
+        sync_away()
+    except Exception as e:
+        print("away sync skipped:", str(e)[:80])
     data = build()
     data["check"] = check_line(data)
     plain = os.path.join(ROOT, "data.json")

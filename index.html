@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -266,6 +266,7 @@ function viewHome() {
   </div>
   ${approvals()}
   ${coverageCard()}
+  ${awayCard()}
   <a class="tile" href="#sched"><div class="num">${act.length}</div><div><div class="lab">Schedulers</div><div class="s">${running ? running + ' running now' : 'active'}</div></div><span class="chev">›</span></a>
   <a class="tile" href="#alerts"><div class="num" style="color:${a.length ? 'var(--warn)' : 'var(--ok)'}">${a.length}</div><div><div class="lab">Problems</div><div class="s">${a.length ? esc(a[0].text).slice(0, 48) + (a[0].text.length > 48 ? '…' : '') : 'nothing blocked or missed'}</div></div><span class="chev">›</span></a>
   <a class="tile" href="#usage">${ring(up)}<div><div class="lab">Claude usage</div><div class="s">${u ? uw().filter(w => /weekly/i.test(w.label)).map(w => `${shortLabel(w.label)} ${100 - (w.used || 0)}% left`).join(' · ') : 'no data yet'}</div></div><span class="chev">›</span></a>`;
@@ -538,11 +539,74 @@ function approvals() {
   return `<div class="card" style="border:1px solid #fbbf2466"><div class="t" style="font-size:17px;color:#fbbf24">Needs your OK</div>${names.map(n => `<div style="margin-top:12px"><div class="row"><span class="grow" style="font-weight:600">${esc(n)}</span><span class="s">${by[n].length} video${by[n].length > 1 ? 's' : ''}</span></div>
     ${by[n].map(([d, x]) => `<div class="s" style="margin-top:4px">${day(d)}, ${esc(x.time)}${x.title ? ' · ' + esc(x.title) : ''}</div>`).join('')}<div class="s" style="margin-top:4px;color:#fbbf24">Approve in chat: ${esc(CHAT[n])}</div></div>`).join('')}</div>`;
 }
+// ---------- Away days (phone -> manager) ----------
+const dshort = iso => new Date(iso + 'T00:00:00').toLocaleDateString([], {day: 'numeric', month: 'short'});
+const rtxt = r => r[0] === r[1] ? dshort(r[0]) : dshort(r[0]) + ' to ' + dshort(r[1]);
+const todayIso = () => { const t = new Date(); return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0'); };
+const awayMac = () => ((DATA.away || {}).ranges || []).filter(r => r[1] >= todayIso());
+let AWAY = null;
+function awayDraft() {
+  if (AWAY) return AWAY;
+  try { AWAY = JSON.parse(localStorage.getItem('pulse-away-draft')); } catch { AWAY = null; }
+  if (!Array.isArray(AWAY) || (localStorage.getItem('pulse-away-base') || '') !== ((DATA.away || {}).at || '')) { AWAY = awayMac().map(r => [...r]); localStorage.removeItem('pulse-away-draft'); }
+  return AWAY;
+}
+// videos on or before the last away day (plus 3) that are not scheduled yet, for one away range
+function awayOpen(r) {
+  const end = new Date(r[1] + 'T00:00:00'); end.setDate(end.getDate() + 3);
+  const lim = end.getFullYear() + '-' + String(end.getMonth() + 1).padStart(2, '0') + '-' + String(end.getDate()).padStart(2, '0');
+  return (DATA.plan5 || []).filter(d => d.date >= r[0] && d.date <= lim).flatMap(d => [...d.reeldash, ...d.daybyte, ...(d.ct || []), ...(d.kids || [])]).filter(x => !['scheduled', 'posted'].includes(x.state)).length;
+}
+function awayCard() {
+  const m = awayMac();
+  return `<a class="card" href="#away" style="display:block;text-decoration:none;color:inherit"><div class="row"><span class="t grow" style="font-size:17px">Away days</span><span class="chev">›</span></div>
+    ${m.length ? m.map(r => { const n = awayOpen(r); return `<div class="row" style="margin-top:8px"><span class="dot" style="background:${n ? 'var(--warn)' : 'var(--ok)'}"></span><span class="grow" style="font-weight:600">${rtxt(r)}</span><span class="s">${n ? n + ' not scheduled yet' : 'all scheduled'}</span></div>`; }).join('') : '<div class="s" style="margin-top:6px">None set. Tap to tell the manager when the Mac will be off.</div>'}</a>`;
+}
+function viewAway() {
+  const d = awayDraft(), same = JSON.stringify(d) === JSON.stringify(awayMac()), sent = localStorage.getItem('pulse-away-sent') === JSON.stringify(d);
+  const inp = 'background:var(--bg,#0b1220);color:inherit;border:1px solid #ffffff22;border-radius:12px;padding:10px;font:inherit;width:100%;min-width:0';
+  const btn = 'border:0;border-radius:14px;padding:12px 16px;font:inherit;font-weight:600;';
+  return `<div class="hero" style="padding-top:8px"><div class="s">Days the Mac is off</div><div class="big">${d.length ? d.length + (d.length > 1 ? ' breaks' : ' break') + ' planned' : 'No away days'}</div>
+    <div class="sub">The manager schedules everything for these days, plus 3 more, before you leave.</div></div>
+  <div class="card">${d.length ? d.map((r, i) => `<div class="row" style="padding:6px 0"><span class="grow" style="font-weight:600">${rtxt(r)}</span><button data-awdel="${i}" style="${btn}background:#ff605422;color:#ff6054;padding:6px 12px">Remove</button></div>`).join('') : '<div class="s">Nothing added yet.</div>'}</div>
+  <div class="card"><div class="t" style="font-size:16px">Add days</div>
+    <div class="row" style="gap:8px;margin-top:10px"><label class="s" style="flex:1;min-width:0">From<input type="date" id="aw-from" min="${todayIso()}" style="${inp}"></label><label class="s" style="flex:1;min-width:0">To<input type="date" id="aw-to" min="${todayIso()}" style="${inp}"></label></div>
+    <button id="aw-add" style="${btn}background:#ffffff14;color:inherit;width:100%;margin-top:10px">Add</button></div>
+  <div class="card">${same ? '<div class="row"><span class="dot" style="background:var(--ok)"></span><span class="grow" style="font-weight:600">The manager has these dates</span></div>'
+      : sent ? '<div class="row"><span class="dot" style="background:var(--warn)"></span><span class="grow" style="font-weight:600">Sent. Waiting for the Mac to pick it up</span></div><div class="s" style="margin-top:6px">It reads new dates the next time it is on and refreshes.</div>'
+      : '<div class="row"><span class="dot" style="background:var(--warn)"></span><span class="grow" style="font-weight:600">Not sent yet</span></div>'}
+    ${same ? '' : `<button id="aw-send" style="${btn}background:#34d399;color:#04130c;width:100%;margin-top:12px">${sent ? 'Send again' : 'Send to manager'}</button>
+    <div class="s" style="margin-top:8px">GitHub opens with a locked note. Tap "Create" there and come back. Only your passphrase can read it.</div>`}</div>`;
+}
+const B64 = u => btoa(String.fromCharCode(...new Uint8Array(u)));
+async function encryptNote(obj) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), iter = 600000;
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(PASS), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({name: 'PBKDF2', salt, iterations: iter, hash: 'SHA-256'}, base, {name: 'AES-GCM', length: 256}, false, ['encrypt']);
+  const ct = await crypto.subtle.encrypt({name: 'AES-GCM', iv}, key, new TextEncoder().encode(JSON.stringify(obj)));
+  return btoa(JSON.stringify({v: 1, kdf: 'PBKDF2-SHA256', iter, salt: B64(salt), iv: B64(iv), ct: B64(ct)}));
+}
+function bindAway() {
+  if (TAB !== 'away') return;
+  const save = () => { AWAY.sort(); localStorage.setItem('pulse-away-draft', JSON.stringify(AWAY)); localStorage.setItem('pulse-away-base', (DATA.away || {}).at || ''); render(); };
+  $('#main').querySelectorAll('[data-awdel]').forEach(b => b.onclick = () => { AWAY.splice(+b.dataset.awdel, 1); save(); });
+  const add = $('#aw-add'); if (add) add.onclick = () => { const a = $('#aw-from').value, b = $('#aw-to').value || a; if (!a) return toast('Pick the first day'); if (b < a) return toast('The last day is before the first'); AWAY.push([a, b]); save(); };
+  const send = $('#aw-send'); if (send) send.onclick = async () => {
+    if (!PASS) return toast('Unlock Pulse first');
+    const w = window.open('', '_blank');
+    try {
+      const body = await encryptNote({type: 'away', ranges: AWAY, at: new Date().toISOString()});
+      const url = 'https://github.com/eshaananand/pulse/issues/new?title=pulse-note&body=' + encodeURIComponent(body);
+      if (w) w.location = url; else location.href = url;
+      localStorage.setItem('pulse-away-sent', JSON.stringify(AWAY)); render();
+    } catch (e) { if (w) w.close(); toast('Could not lock the note'); }
+  };
+}
 function coverageCard() {
   const c = DATA.coverage || []; if (!c.length) return '';
   const day = iso => new Date(iso.slice(0, 10) + 'T00:00:00').toLocaleDateString([], {day: 'numeric', month: 'short'});
   return `<a class="card" href="#plan" style="display:block;text-decoration:none;color:inherit"><div class="t" style="font-size:17px">Scheduled ahead</div>${c.map(p => {
-    const col = p.days >= p.of ? 'var(--ok)' : p.days >= 3 ? 'var(--ok)' : p.days >= 1 ? 'var(--warn)' : 'var(--bad)';
+    const col = p.days >= 7 ? 'var(--ok)' : p.days >= 3 ? 'var(--warn)' : 'var(--bad)';
     const txt = p.days >= p.of ? `all ${p.of} days` : `${p.days} day${p.days === 1 ? '' : 's'}`;
     return `<div class="row" style="margin-top:10px"><span class="dot" style="background:${col}"></span><span class="grow" style="font-weight:600">${esc(p.page)}</span><span class="s">${txt}</span></div>${p.gap ? `<div class="s" style="margin:2px 0 0 18px">first gap: ${day(p.gap)}${esc(p.gap.slice(10))}</div>` : ''}`;
   }).join('')}<div class="s" style="margin-top:10px">Goal: 7 days, never under 3. Tap for the day-by-day plan.</div></a>`;
@@ -556,9 +620,9 @@ function viewPlan() {
   const brand = (name, slots) => { const [sum, col] = daySummary(slots); return `<div style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${sum}</span></div><div class="row" style="gap:6px">${slots.map(pill).join('')}</div></div>`; };
   const fmt = iso => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0,0,0,0); const diff = Math.round((d - t) / 86400000); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], {weekday:'long'}); };
   const all = P.flatMap(d => [...d.reeldash, ...d.daybyte, ...(d.ct || []), ...(d.kids || [])]);
-  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next 7 days</div><div class="big">${planLine()}</div></div>`;
+  let h = `<div class="hero" style="padding-top:8px"><div class="s">Next ${P.length} days</div><div class="big">${planLine()}</div></div>`;
   h += approvals();
-  h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
+  h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}${d.away ? ' <span style="font-size:11.5px;font-weight:600;color:#fbbf24;background:#fbbf2422;border-radius:8px;padding:2px 7px;vertical-align:middle">Mac off</span>' : ''}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
       ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}${d.ct && d.ct.length ? brand('Continued Tomorrow', d.ct) : ''}${d.kids && d.kids.length ? brand('Mishti & Dadi', d.kids) : `<div style="margin-top:12px"><div class="row"><span class="grow s" style="font-weight:600;color:var(--text)">Mishti & Dadi</span><span style="font-size:12.5px;font-weight:600;color:var(--sub, #8592ab)">no post this day</span></div></div>`}</summary>
       <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x]), ...(d.ct || []).map(x => ['Continued Tomorrow', x]), ...(d.kids || []).map(x => ['Mishti & Dadi', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' (' + esc(x.id) + ')' : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
   h += `<div class="s" style="text-align:center;margin-top:4px">Tap a day to see each video</div>`;
@@ -576,7 +640,7 @@ function planLine() {
 }
 function viewSocial(parts) {
   const S = DATA.social || [];
-  if (!parts[1]) return '<div style="height:8px"></div>' + bigTile('plan', 'plan', '#34d399', 'Next 7 days', planLine()) + '<div class="lbl">Pages</div>' + S.map(p => bigTile('social/' + p.id, p.id, BRAND[p.id] || 'var(--accent)', p.title, p.sub || '')).join('');
+  if (!parts[1]) return '<div style="height:8px"></div>' + bigTile('plan', 'plan', '#34d399', 'Next ' + (DATA.plan5 || []).length + ' days', planLine()) + '<div class="lbl">Pages</div>' + S.map(p => bigTile('social/' + p.id, p.id, BRAND[p.id] || 'var(--accent)', p.title, p.sub || '')).join('');
   const page = S.find(p => p.id === parts[1]); if (!page) return '<div class="empty">Not found</div>';
   if (!parts[2]) return '<div style="height:8px"></div>' + page.platforms.map(pl => bigTile(`social/${page.id}/${pl.id}`, pl.id, BRAND[pl.id], pl.title, `${pl.handle} · ${pl.videos.length} posted`)).join('');
   const pl = page.platforms.find(x => x.id === parts[2]); if (!pl) return '<div class="empty">Not found</div>';
@@ -599,23 +663,24 @@ function viewCritics() {
   return `<div class="s" style="margin:0 4px 10px">Updated ${esc(c.asOf)}</div><div class="card md">${md(c.md)}</div>`;
 }
 
-const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Next 7 days'};
+const PAGES = {home: 'Pulse', today: 'Today', alerts: 'Alerts', sched: 'Schedulers', usage: 'Claude usage', social: 'Social', critics: 'Critics', plan: 'Calendar', away: 'Away days'};
 function render() {
   if (!DATA) return;
   const nav = [{id:'home', title:'Home', icon:'home'}, {id:'today', title:'Today', icon:'today'}, {id:'alerts', title:'Alerts', icon:'alerts'}, {id:'critics', title:'Critics', icon:'today'}, {id:'social', title:'Social', icon:'social'}];
   const parts = TAB.split('/'), tab = null;
   if (!PAGES[parts[0]]) TAB = 'home';
   const alerts = (DATA.alerts || []).length;
-  const navOn = ['sched', 'usage'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
+  const navOn = ['sched', 'usage', 'away'].includes(TAB) ? 'home' : TAB === 'plan' ? 'social' : TAB.split('/')[0];
   $('#nav').innerHTML = nav.map(t => `<a href="#${t.id}" class="${t.id === navOn ? 'on' : ''}">${svg(t.icon)}${esc(t.title)}${t.id === 'alerts' && (alerts + unseenPosts()) ? `<i>${alerts + unseenPosts()}</i>` : ''}</a>`).join('');
   const sp = TAB.split('/'), pg = (DATA.social || []).find(p => p.id === sp[1]), pl = pg?.platforms.find(x => x.id === sp[2]);
   $('#title').textContent = pl ? pl.title : pg ? pg.title : PAGES[sp[0]];
-  $('#back').hidden = !(['sched', 'usage', 'plan'].includes(TAB) || sp.length > 1);
+  $('#back').hidden = !(['sched', 'usage', 'plan', 'away'].includes(TAB) || sp.length > 1);
   const age = (Date.now() - D(DATA.generatedAt)) / 60000;
   const dot = age < 75 ? 'var(--ok)' : age < 240 ? 'var(--warn)' : 'var(--bad)';
   $('#fresh').innerHTML = `<b style="background:${dot}"></b>Updated ${ago(DATA.generatedAt)}`;
   const main = $('#main');
-  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'critics' ? viewCritics() : viewSocial(TAB.split('/'));
+  main.innerHTML = TAB === 'home' ? viewHome() : TAB === 'today' ? viewToday() : TAB === 'alerts' ? viewAlerts() : TAB === 'sched' ? viewSched() : TAB === 'usage' ? viewUsage() : TAB === 'plan' ? viewPlan() : TAB === 'away' ? viewAway() : TAB === 'critics' ? viewCritics() : viewSocial(TAB.split('/'));
+  bindAway();
   main.querySelectorAll('[data-aseg]').forEach(b => b.onclick = () => { ALERT_SEG = +b.dataset.aseg; render(); if (ALERT_SEG === 1) setTimeout(() => { localStorage.setItem('pulse-seen-posts', (DATA.posted || [])[0]?.at || ''); }, 4000); });
   const nb = document.getElementById('notif-on'); if (nb) nb.onclick = async () => { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Phone alerts on' : 'Alerts not allowed'); render(); };
   main.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { SCHED_VIEW = b.dataset.view; localStorage.setItem('pulse-sched-view', SCHED_VIEW); render(); });
