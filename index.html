@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -252,24 +252,32 @@ function todayItems() {
 }
 
 function viewHome() {
-  const a = DATA.alerts || [], act = active();
-  const running = act.filter(s => s.runs?.[0]?.status === 'running').length;
-  const nxt = act.filter(s => s.next && !s.quiet).sort((x, y) => D(x.next) - D(y.next))[0];
-  const u = DATA.usage, up = usagePct();
-  const hr = new Date().getHours(), greet = hr < 12 ? 'Good morning' : hr < 17 ? 'Good afternoon' : 'Good evening';
+  const a = DATA.alerts || [], act = active(), up = usagePct();
+  const KEYS = [['ReelDash', 'reeldash', '#5cd0f5'], ['DayByte', 'daybyte', '#fbbf24'], ['Continued Tomorrow', 'ct', '#ff6054'], ['Mishti & Dadi', 'kids', '#f472b6']];
+  const P = DATA.plan5 || [], cov = DATA.coverage || [];
+  let okTotal = 0;
+  const cards = KEYS.map(([name, key, colr]) => {
+    const c = cov.find(x => x.page === name) || {days: 0, until: '', gap: ''};
+    const wait = P.flatMap(d => (d[key] || []).filter(x => x.state === 'waiting').map(() => d.date));
+    okTotal += wait.length;
+    const dot = wait.length ? 'var(--warn)' : c.days >= 7 ? 'var(--ok)' : c.days >= 3 ? 'var(--warn)' : 'var(--bad)';
+    const pts = [];
+    pts.push(c.until ? `Scheduled to <b>${dshort(c.until)}</b> (${c.days} day${c.days === 1 ? '' : 's'})` : 'Nothing scheduled');
+    if (wait.length) pts.push(`<span style="color:#fbbf24">Needs your OK: ${wait.length} video${wait.length > 1 ? 's' : ''} (${[...new Set(wait)].map(dshort).join(', ')})</span>`);
+    else if (c.gap) pts.push(`Next gap: ${dshort(c.gap.slice(0, 10))}${esc(c.gap.slice(10))}`);
+    return `<a class="card" href="#plan" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="dot" style="background:${dot}"></span><span class="grow" style="font-weight:700;font-size:16px">${name}</span><span class="chev">›</span></div>
+      ${pts.map(p => `<div class="s" style="margin:4px 0 0 18px">• ${p}</div>`).join('')}</a>`;
+  }).join('');
+  const aw = awayMac();
+  const mini = (href, big, lab, col) => `<a href="#${href}" class="card" style="flex:1;min-width:0;padding:12px 8px;margin:0;text-align:center"><div style="font-size:20px;font-weight:700;color:${col || 'inherit'}">${big}</div><div class="s">${lab}</div></a>`;
   return `
-  <div class="hero">
-    <div class="s">${greet}</div>
-    <div class="big"><span class="dot" style="background:${a.length ? 'var(--warn)' : 'var(--ok)'}"></span>${a.length ? a.length + (a.length > 1 ? ' things need' : ' thing needs') + ' you' : 'All running smoothly'}</div>
-    ${nxt ? `<div class="sub">Next: ${esc(nxt.project)} at ${hm(nxt.next)} · ${ago(nxt.next)}</div>` : ''}
-    ${DATA.check ? `<div class="sub" style="color:${DATA.check.startsWith('All good') ? 'var(--ok)' : 'var(--warn)'}">${esc(DATA.check)}</div>` : ''}
+  <div class="hero" style="padding-bottom:10px">
+    <div class="big"><span class="dot" style="background:${okTotal || a.length ? 'var(--warn)' : 'var(--ok)'}"></span>${okTotal ? okTotal + ' video' + (okTotal > 1 ? 's need' : ' needs') + ' your OK' : a.length ? a.length + (a.length > 1 ? ' problems' : ' problem') : 'All good'}</div>
   </div>
-  ${approvals()}
-  ${coverageCard()}
-  ${awayCard()}
-  <a class="tile" href="#sched"><div class="num">${act.length}</div><div><div class="lab">Schedulers</div><div class="s">${running ? running + ' running now' : 'active'}</div></div><span class="chev">›</span></a>
-  <a class="tile" href="#alerts"><div class="num" style="color:${a.length ? 'var(--warn)' : 'var(--ok)'}">${a.length}</div><div><div class="lab">Problems</div><div class="s">${a.length ? esc(a[0].text).slice(0, 48) + (a[0].text.length > 48 ? '…' : '') : 'nothing blocked or missed'}</div></div><span class="chev">›</span></a>
-  <a class="tile" href="#usage">${ring(up)}<div><div class="lab">Claude usage</div><div class="s">${u ? uw().filter(w => /weekly/i.test(w.label)).map(w => `${shortLabel(w.label)} ${100 - (w.used || 0)}% left`).join(' · ') : 'no data yet'}</div></div><span class="chev">›</span></a>`;
+  ${cards}
+  <a class="card" href="#away" style="padding:13px 16px;margin-bottom:8px"><div class="row"><span class="grow" style="font-weight:700;font-size:16px">Away days</span><span class="chev">›</span></div>
+    <div class="s" style="margin-top:4px">${aw.length ? aw.map(rtxt).join(' · ') : 'None set. Tap to add.'}</div></a>
+  <div class="row" style="gap:8px">${mini('alerts', a.length, 'Problems', a.length ? 'var(--warn)' : 'var(--ok)')}${mini('sched', act.length, 'Schedulers')}${mini('usage', (up == null ? '–' : up + '%'), 'Usage')}</div>`;
 }
 
 function viewToday() {
