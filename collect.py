@@ -964,7 +964,11 @@ def plan5():
         for x in entry["daybyte"]:
             m = re.match(r"Day (\d+) ([AB])", x["id"])
             if m:
-                apply_ledger(x, "daybyte", f"day{int(m.group(1)):02d}-{m.group(2).lower()}", last)
+                vid = f"day{int(m.group(1)):02d}-{m.group(2).lower()}"
+                apply_ledger(x, "daybyte", vid, last)
+                # "SCHEDULED" in TEXT.md is per day, not per video: a video with no ledger row is not approved.
+                if x["state"] == "ready" and d >= dt.date(2026, 12, 28) and not (last.get(f"daybyte:ig:{vid}") or last.get(f"daybyte:yt:{vid}")):
+                    x["state"] = "waiting" if score("AB".index(m.group(2))) >= 90 else "fixing"
         for x in entry["ct"]:
             m = re.match(r"Part (\d+)", x["id"])
             if m:
