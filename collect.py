@@ -586,7 +586,7 @@ def daybyte_social():
 
 
 
-# ---------- Mishti & Dadi (kids YouTube): Mon/Wed/Fri/Sat at 17:00 from 21 Dec ----------
+# ---------- Mishti & Dadi (kids YouTube): Mon/Wed/Fri at 17:00, Sat at 10:00, from 21 Dec ----------
 KIDS_EPS = []
 KIDS = os.path.join(HOME, "Downloads/claude-skill/mishti-dadi")
 KIDS_START = dt.date(2026, 12, 21)
@@ -596,6 +596,10 @@ KIDS_OFFSETS = (0, 2, 4, 5)
 
 def kids_date(ep):
     return KIDS_START + dt.timedelta(days=7 * ((ep - 1) // 4) + KIDS_OFFSETS[(ep - 1) % 4])
+
+
+def kids_time(d):
+    return "10:00" if d.weekday() == 5 else "17:00"  # Saturday mornings (owner)
 
 
 def kids_ep_on(d):
@@ -647,18 +651,18 @@ def kids_eps():
                 vid = v
         if not vid and ep <= len(feed):
             vid = feed[ep - 1]
-        files = glob.glob(os.path.join(KIDS, "videos", "*", f"Ep{ep:02d}-*.mp4"))
+        files = glob.glob(os.path.join(KIDS, "videos", "*", f"Ep{ep:02d}", f"Ep{ep:02d}-*.mp4"))
         if vid:
             state = "posted"
         elif files:
-            state = "late" if dt.datetime.combine(d, dt.time(17)) < dt.datetime.now() else "waiting"
+            state = "late" if dt.datetime.combine(d, dt.time.fromisoformat(kids_time(d))) < dt.datetime.now() else "waiting"
         else:
             state = "missing"
         if state != "posted" and _kids_led().get(f"kids:yt:ep{ep:02d}") in ("scheduled", "scheduled-done"):
             state = "scheduled"  # scheduled in YouTube Studio (ledger); the public feed only shows it once live
         pub = parse_iso(vid["published"]).astimezone() if vid else None
         out.append({"ep": ep, "date": d, "name": names.get(ep, ""), "state": state, "vid": vid,
-                    "time": pub.strftime("%H:%M") if pub else "17:00"})
+                    "time": pub.strftime("%H:%M") if pub else kids_time(d)})
     return out
 
 
@@ -675,7 +679,7 @@ def kids_social():
                            "videos": [{"title": e["vid"]["title"], "when": f"{dlabel(e['date'])}, {e['time']} (Ep {e['ep']})",
                                        "link": f"https://youtube.com/watch?v={e['vid']['id']}", "note": ""} for e in reversed(posted)],
                            "numbers": {"asOf": "live from YouTube", "rows": [{"title": f"Ep {e['ep']}: {e['name']}", "stats": [{"k": "views", "v": str(e["vid"]["views"])}]} for e in reversed(posted)]},
-                           "upcoming": [{"id": f"Ep {e['ep']}", "when": f"{dlabel(e['date'])}, 17:00", "title": e["name"], "status": st_txt[e["state"]]} for e in up]}]}
+                           "upcoming": [{"id": f"Ep {e['ep']}", "when": f"{dlabel(e['date'])}, {e['time']}", "title": e["name"], "status": st_txt[e["state"]]} for e in up]}]}
 
 
 # ---------- Continued Tomorrow (serial stories): 13:00 and 17:00, rows in continued-tomorrow/scripts/QUEUE.md ----------
@@ -952,7 +956,7 @@ def plan5():
         entry["kids"] = []
         if k:
             e = next((x for x in KIDS_EPS if x["ep"] == k), None)
-            entry["kids"].append({"time": "17:00", "id": f"Ep {k}", "title": e["name"] if e else "",
+            entry["kids"].append({"time": kids_time(d), "id": f"Ep {k}", "title": e["name"] if e else "",
                                   "state": e["state"] if e else ("late" if d < dt.date.today() else "missing")})
         last = ledger_last()
         for x in entry["reeldash"]:
