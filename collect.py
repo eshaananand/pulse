@@ -710,6 +710,8 @@ def ct_parts():
             state = "waiting"
         elif st.startswith("approved"):
             state = "late" if due + dt.timedelta(minutes=45) < now else "ready"
+        elif st.startswith("fixing"):
+            state = "fixing"
         else:
             state = "missing"
         out.append({"part": int(c[0]), "date": date, "time": hhmm, "title": c[2], "critic": c[3], "links": links, "state": state})
@@ -718,7 +720,7 @@ def ct_parts():
 
 def ct_social():
     parts = ct_parts()
-    st_txt = {"scheduled": "scheduled", "halfsched": "one platform scheduled", "ready": "approved", "late": "not posted yet", "missing": "not made", "waiting": "needs your OK", "partial": "to post"}
+    st_txt = {"scheduled": "scheduled", "halfsched": "one platform scheduled", "ready": "approved", "late": "not posted yet", "missing": "not made", "fixing": "being made", "waiting": "needs your OK", "partial": "to post"}
     plats = []
     for pid, name in (("instagram", "Instagram"), ("youtube", "YouTube")):
         done = [p for p in parts if name in p["links"]]
@@ -812,9 +814,9 @@ def apply_ledger(slot, prefix, vid, last):
     done = ("posted", "scheduled-done")
     ok = done + ("scheduled",)
     if ig in done and yt in done:
-        slot["state"] = "posted"
+        slot["state"], slot["note"] = "posted", ""
     elif ig in ok and yt in ok:
-        slot["state"] = "scheduled"
+        slot["state"], slot["note"] = "scheduled", ""
     elif ig in ok or yt in ok:
         slot["state"] = "halfsched"
         slot["note"] = ("Instagram" if yt in ok else "YouTube") + " not scheduled yet"
