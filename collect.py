@@ -923,7 +923,7 @@ def plan5():
                 st = "posted" if len(done) == 2 else "partial" if done else slot_state(r.get("status"), r.get("Instagram", ""), r.get("YouTube", ""), slot_dt < now)
                 entry["reeldash"].append({"time": hhmm, "id": r["id"], "title": r.get("topic / format", "")[:70], "state": st,
                                           "note": ("only on " + next(iter(done))) if st == "partial" else ""})
-            elif not (holiday(d) and hhmm == "14:00"):
+            elif not (d >= HOLIDAY[0] and hhmm == "14:00"):  # two a day for good (owner, 28 Dec)
                 entry["reeldash"].append({"time": hhmm, "id": "", "title": "", "state": "missing"})
         for r in rows:  # extra ReelDash slots (e.g. a 12:00 quote reel)
             sl = r.get("slot", "")
