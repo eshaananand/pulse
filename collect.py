@@ -414,6 +414,8 @@ def parse_queue(queue_md):
         c = [x.strip() for x in line.strip().strip("|").split("|")]
         if len(c) < 2 or c[0].lower() == "id" or not re.match(r"^(day\d|quote-)", c[0]):
             continue
+        if any(x.lower().startswith("dropped") for x in c[3:]):  # owner dropped it: the slot is open again
+            continue
         c += [""] * (n - len(c))  # rows still being written: missing cells are empty
         if len(c) > n:  # fold the extras back into the topic column (index 2)
             extra = len(c) - n
@@ -435,11 +437,18 @@ def holiday(d):
     return HOLIDAY[0] <= d <= HOLIDAY[1]
 
 
+ONE_A_DAY = dt.date(2027, 1, 2)  # owner, 29 Dec: one video a day; DayByte from 5 Jan
+
+
 def rd_times(d):
+    if d >= ONE_A_DAY:
+        return ("10:00",)
     return ("10:00", "14:00", "18:00") if d >= NEW_TIMES else ("10:00", "15:00", "19:00")
 
 
 def db_times(d):
+    if d >= dt.date(2027, 1, 5):
+        return ("11:00",)
     return ("11:00", "16:00") if d >= NEW_TIMES else ("12:00", "18:00")
 SLOT_TIME = {1: "10:00", 2: "15:00", 3: "19:00"}
 
@@ -730,7 +739,7 @@ def ct_social():
                       "videos": [{"title": p["title"], "when": f"{dlabel(p['date'])}, {p['time']}", "link": p["links"][name], "note": ""} for p in reversed(done)],
                       "numbers": {"asOf": "", "rows": []}, "numbersNote": "Numbers appear after the 12:30 critics run.",
                       "upcoming": [{"id": f"Part {p['part']}", "when": f"{dlabel(p['date'])}, {p['time']}", "title": p["title"], "status": st_txt.get(p["state"], p["state"])} for p in up]})
-    return {"id": "ct", "title": "Continued Tomorrow", "sub": "Animated stories · 2 parts a day", "platforms": plats}
+    return {"id": "ct", "title": "Continued Tomorrow", "sub": "Animated stories · 1 part a day", "platforms": plats}
 
 
 SOCIAL = [reeldash_social, daybyte_social, ct_social, kids_social]
