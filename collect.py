@@ -651,7 +651,13 @@ def kids_eps():
     names = {int(n): t.strip() for n, t in re.findall(r"Ep (\d+): ([^|]+)", plan)}
     feed = sorted(kids_feed(), key=lambda v: v["published"])
     out = []
-    for ep in range(1, max(list(names) + [len(feed)]) + 1):
+    # episodes past the first plan: take them from the ledger and the finished files
+    more = [int(m.group(1)) for k in _kids_led() if (m := re.match(r"kids:yt:ep(\d+)$", k))]
+    for f in glob.glob(os.path.join(KIDS, "videos", "*", "Ep*", "Ep*.mp4")):
+        m = re.match(r"Ep(\d+)-(.+)\.mp4$", os.path.basename(f))
+        if m:
+            more.append(int(m.group(1))); names.setdefault(int(m.group(1)), m.group(2).replace("-", " "))
+    for ep in range(1, max(list(names) + more + [len(feed)]) + 1):
         d = kids_date(ep)
         vid = None
         for v in feed:  # match by release date, else by order
