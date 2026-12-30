@@ -129,7 +129,7 @@ a{color:var(--accent)}
 <main id="main"><div class="empty">Loading…</div></main>
 <nav id="nav"></nav>
 <script>
-const APP_VERSION = 28;
+const APP_VERSION = 29;
 const $ = s => document.querySelector(s);
 let DATA = null, TAB = location.hash.slice(1) || 'home', schedFilter = 'active';
 
@@ -686,17 +686,25 @@ function coverageCard() {
     return `<div class="row" style="margin-top:10px"><span class="dot" style="background:${col}"></span><span class="grow" style="font-weight:600">${esc(p.page)}</span><span class="s">${txt}</span></div>${p.gap ? `<div class="s" style="margin:2px 0 0 18px">first gap: ${day(p.gap)}${esc(p.gap.slice(10))}</div>` : ''}`;
   }).join('')}<div class="s" style="margin-top:10px">Goal: 7 days, never under 3. Tap for the day-by-day plan.</div></a>`;
 }
+// One video a day (owner, 29 Dec 2026): each page is one line with its time; several slots only on older days.
+const PACE = [['ReelDash', '1 a day, 10:00', '2027-01-02'], ['Continued Tomorrow', '1 a day, 13:00', '2027-01-02'], ['DayByte', '1 a day, 11:00', '2027-01-05'], ['Mishti & Dadi', 'Mon, Wed, Fri, Sat', '']];
+function paceCard() {
+  return `<div class="card"><div class="t" style="font-size:17px">One video a day</div>${PACE.map(([n, t, from]) => `<div class="row" style="margin-top:9px"><span class="grow" style="font-weight:600">${n}</span><span class="s" style="text-align:right">${t}${from && from > todayIso() ? `<br>from ${dshort(from)}` : ''}</span></div>`).join('')}</div>`;
+}
 function viewPlan() {
   const P = DATA.plan5 || [];
   if (!P.length) return '<div class="empty">No plan data yet</div>';
   const pill = x => { const [lab, col, ic] = ST[x.state] || ST.missing; return `<div style="flex:1;min-width:0;background:${col}1f;border-radius:12px;padding:8px 6px;text-align:center">
       <div style="font-weight:700;font-variant-numeric:tabular-nums">${esc(x.time)}</div>
       <div style="color:${col};font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ic} ${esc(lab)}</div></div>`; };
-  const brand = (name, slots) => { const [sum, col] = daySummary(slots); return `<div style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${sum}</span></div><div class="row" style="gap:6px">${slots.map(pill).join('')}</div></div>`; };
+  const brand = (name, slots) => { const [sum, col] = daySummary(slots);
+    if (slots.length === 1) { const x = slots[0], [lab, c1, ic] = ST[x.state] || ST.missing; return `<div class="row" style="margin-top:11px;gap:8px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span class="s" style="font-variant-numeric:tabular-nums;white-space:nowrap">${esc(x.time)}</span><span style="min-width:104px;text-align:right;color:${c1};font-size:12.5px;font-weight:600;white-space:nowrap">${ic} ${esc(lab)}</span></div>`; }
+    return `<div style="margin-top:12px"><div class="row" style="margin-bottom:6px"><span class="grow s" style="font-weight:600;color:var(--text)">${name}</span><span style="font-size:12.5px;font-weight:600;color:${col}">${sum}</span></div><div class="row" style="gap:6px">${slots.map(pill).join('')}</div></div>`; };
   const fmt = iso => { const d = new Date(iso + 'T00:00:00'); const t = new Date(); t.setHours(0,0,0,0); const diff = Math.round((d - t) / 86400000); return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : d.toLocaleDateString([], {weekday:'long'}); };
   const all = P.flatMap(d => [...d.reeldash, ...d.daybyte, ...(d.ct || []), ...(d.kids || [])]);
   let h = `<div class="hero" style="padding-top:8px"><div class="s">Next ${P.length} days</div><div class="big">${planLine()}</div></div>`;
   h += approvals();
+  h += paceCard();
   h += P.map(d => `<details class="card"><summary><div class="row"><span class="t grow" style="font-size:17px">${fmt(d.date)}${d.away ? ' <span style="font-size:11.5px;font-weight:600;color:#fbbf24;background:#fbbf2422;border-radius:8px;padding:2px 7px;vertical-align:middle">Mac off</span>' : ''}</span><span class="s">${new Date(d.date + 'T00:00:00').toLocaleDateString([], {day:'numeric', month:'short'})}</span></div>
       ${brand('ReelDash', d.reeldash)}${brand('DayByte', d.daybyte)}${d.ct && d.ct.length ? brand('Continued Tomorrow', d.ct) : ''}${d.kids && d.kids.length ? brand('Mishti & Dadi', d.kids) : `<div style="margin-top:12px"><div class="row"><span class="grow s" style="font-weight:600;color:var(--text)">Mishti & Dadi</span><span style="font-size:12.5px;font-weight:600;color:var(--sub, #8592ab)">no post this day</span></div></div>`}</summary>
       <div class="runs">${[...d.reeldash.map(x => ['ReelDash', x]), ...d.daybyte.map(x => ['DayByte', x]), ...(d.ct || []).map(x => ['Continued Tomorrow', x]), ...(d.kids || []).map(x => ['Mishti & Dadi', x])].map(([b, x]) => `<div class="r"><div class="row"><span class="grow s">${b} · ${esc(x.time)}${x.id ? ' (' + esc(x.id) + ')' : ''}</span><span style="font-size:12px;font-weight:600;color:${(ST[x.state] || ST.missing)[1]}">${(ST[x.state] || ST.missing)[0]}</span></div>${x.title ? `<div style="font-size:14px">${esc(x.title)}</div>` : ''}</div>`).join('')}</div></details>`).join('');
